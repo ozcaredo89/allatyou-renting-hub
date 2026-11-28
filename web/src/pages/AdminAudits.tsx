@@ -15,7 +15,12 @@ type AuditRule = {
 };
 
 type TopItem = { name: string; amount: number; percentage: number };
-type WorstVehicle = { plate: string; total_expenses: number };
+type WorstVehicle = {
+    plate: string;
+    total_expenses: number;
+    days_count?: number;
+    records_count?: number;
+};
 type AuditAlert = {
     id: string;
     expense_id: number;
@@ -33,6 +38,7 @@ type AuditsDashboard = {
     summary: { total_expenses_year: number; active_alerts_count: number };
     top_expense_items: TopItem[];
     worst_roi_vehicles: WorstVehicle[];
+    most_frequent_vehicles?: WorstVehicle[];
     active_alerts: AuditAlert[];
     expenses_history: { month: string; total: number }[];
     daily_expenses?: DailyExpense[];
@@ -243,6 +249,7 @@ export default function AdminAudits() {
     const [isChangingYear, setIsChangingYear] = useState(false);
     const [isRulesModalOpen, setRulesModalOpen] = useState(false);
     const [selectedYear, setSelectedYear] = useState<string>("last12");
+    const [rankingMode, setRankingMode] = useState<"cost" | "frequency">("cost");
     const [selectedPlates, setSelectedPlates] = useState<string[]>([]);
     const [filteredDailyExpenses, setFilteredDailyExpenses] = useState<DailyExpense[] | null>(null);
     const [isLoadingHeatmap, setIsLoadingHeatmap] = useState(false);
@@ -537,42 +544,101 @@ export default function AdminAudits() {
                         </div>
                     </div>
 
-                    {/* VEHÍCULOS HOYO NEGRO */}
+                    {/* RANKING DE VEHÍCULOS: COSTO VS FRECUENCIA */}
                     <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                        <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
-                            <AlertTriangle className="w-6 h-6 text-amber-500" />
-                            Top Vehículos Más Costosos
-                        </h2>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="border-b-2 border-slate-100 text-slate-400 text-xs uppercase tracking-wider">
-                                        <th className="py-3 px-2 font-bold w-12">Rank</th>
-                                        <th className="py-3 px-2 font-bold">Placa</th>
-                                        <th className="py-3 px-2 font-bold text-right">Gastos Acumulados</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {dashboard.worst_roi_vehicles.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={3} className="text-center py-8 text-slate-500">Ningún vehículo registrado</td>
-                                        </tr>
-                                    ) : (
-                                        dashboard.worst_roi_vehicles.map((v, i) => (
-                                            <tr key={v.plate} className="border-b border-slate-50 last:border-0 hover:bg-slate-50 transition-colors">
-                                                <td className="py-3 px-2">
-                                                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i === 0 ? 'bg-red-100 text-red-600' : i === 1 ? 'bg-orange-100 text-orange-600' : i === 2 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
-                                                        {i + 1}
-                                                    </div>
-                                                </td>
-                                                <td className="py-3 px-2 font-bold text-slate-700 text-lg">{v.plate}</td>
-                                                <td className="py-3 px-2 text-right font-medium text-slate-600">{formatCurrency(v.total_expenses)}</td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                            <div className="flex items-center gap-2">
+                                <AlertTriangle className="w-6 h-6 text-amber-500 shrink-0" />
+                                <h2 className="text-xl font-bold text-slate-800">
+                                    {rankingMode === "cost"
+                                        ? "Top Vehículos Más Costosos"
+                                        : "Top Vehículos con Más Días de Gasto / Taller"}
+                                </h2>
+                                <span className="text-xs font-normal bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
+                                    {periodLabel}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center bg-slate-100 p-1 rounded-xl self-start sm:self-auto border border-slate-200/60">
+                                <button
+                                    type="button"
+                                    onClick={() => setRankingMode("cost")}
+                                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                                        rankingMode === "cost"
+                                            ? "bg-white text-slate-800 shadow-xs"
+                                            : "text-slate-500 hover:text-slate-800"
+                                    }`}
+                                >
+                                    Más costosos ($)
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setRankingMode("frequency")}
+                                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                                        rankingMode === "frequency"
+                                            ? "bg-white text-slate-800 shadow-xs"
+                                            : "text-slate-500 hover:text-slate-800"
+                                    }`}
+                                >
+                                    Más frecuentes (días)
+                                </button>
+                            </div>
                         </div>
+
+                        {(() => {
+                            const rankingList =
+                                rankingMode === "frequency"
+                                    ? (dashboard.most_frequent_vehicles ?? dashboard.worst_roi_vehicles)
+                                    : dashboard.worst_roi_vehicles;
+
+                            return (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="border-b-2 border-slate-100 text-slate-400 text-xs uppercase tracking-wider">
+                                                <th className="py-3 px-2 font-bold w-12">Rank</th>
+                                                <th className="py-3 px-2 font-bold">Placa</th>
+                                                <th className="py-3 px-2 font-bold text-right">Días / Registros</th>
+                                                <th className="py-3 px-2 font-bold text-right">Gastos Acumulados</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {rankingList.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={4} className="text-center py-8 text-slate-500">
+                                                        Ningún vehículo registrado en este período
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                rankingList.map((v, i) => (
+                                                    <tr key={v.plate} className="border-b border-slate-50 last:border-0 hover:bg-slate-50 transition-colors">
+                                                        <td className="py-3 px-2">
+                                                            <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i === 0 ? 'bg-red-100 text-red-600' : i === 1 ? 'bg-orange-100 text-orange-600' : i === 2 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
+                                                                {i + 1}
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-3 px-2 font-bold text-slate-700 text-lg font-mono">{v.plate}</td>
+                                                        <td className="py-3 px-2 text-right">
+                                                            <span className={rankingMode === "frequency" ? "font-bold text-slate-800" : "font-medium text-slate-500"}>
+                                                                {v.days_count ?? 0} {v.days_count === 1 ? "día" : "días"}
+                                                            </span>
+                                                            {typeof v.records_count === "number" && (
+                                                                <span className="block text-[11px] text-slate-400">
+                                                                    {v.records_count} {v.records_count === 1 ? "registro" : "registros"}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className={`py-3 px-2 text-right ${rankingMode === "cost" ? "font-bold text-slate-800" : "font-medium text-slate-600"}`}>
+                                                            {formatCurrency(v.total_expenses)}
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                 </div>

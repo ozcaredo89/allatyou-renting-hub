@@ -88,7 +88,7 @@ r.get("/dashboard", async (req: Request, res: Response) => {
         const fetchExpensesPromise = (async () => {
             let baseQ = supabase
                 .from("expenses")
-                .select("item, total_amount, category, date", { count: "exact" })
+                .select("item, total_amount, category, date, expense_vehicles(plate, share_amount)", { count: "exact" })
                 .gte("date", fromDate)
                 .order("id", { ascending: true });
 
@@ -105,7 +105,7 @@ r.get("/dashboard", async (req: Request, res: Response) => {
                 for (let from = PAGE_SIZE; from < totalCount; from += PAGE_SIZE) {
                     let q = supabase
                         .from("expenses")
-                        .select("item, total_amount, category, date")
+                        .select("item, total_amount, category, date, expense_vehicles(plate, share_amount)")
                         .gte("date", fromDate)
                         .order("id", { ascending: true })
                         .range(from, from + PAGE_SIZE - 1);
@@ -223,16 +223,45 @@ r.get("/dashboard", async (req: Request, res: Response) => {
             .sort((a, b) => b.amount - a.amount)
             .slice(0, 10);
 
-        // --- B. TOP VEHÍCULOS "HOYO NEGRO" FINANCIERO ---
-        const vehicleMap: Record<string, number> = {};
-        (evData || []).forEach(ev => {
-            if (!ev.plate) return;
-            vehicleMap[ev.plate] = (vehicleMap[ev.plate] || 0) + (Number(ev.share_amount) || 0);
+        // --- B. TOP VEHÍCULOS (COSTO VS FRECUENCIA EN EL PERÍODO) ---
+        const vehicleStatsMap: Record<
+            string,
+            { total_expenses: number; days: Set<string>; records_count: number }
+        > = {};
+
+        (expenses || []).forEach((e: any) => {
+            const dayKey = e.date ? String(e.date).substring(0, 10) : null;
+            const evs = Array.isArray(e.expense_vehicles) ? e.expense_vehicles : [];
+            evs.forEach((ev: any) => {
+                const plate = ev.plate ? String(ev.plate).toUpperCase().trim() : "";
+                if (!plate) return;
+                if (!vehicleStatsMap[plate]) {
+                    vehicleStatsMap[plate] = { total_expenses: 0, days: new Set<string>(), records_count: 0 };
+                }
+                vehicleStatsMap[plate].total_expenses += Number(ev.share_amount) || 0;
+                vehicleStatsMap[plate].records_count += 1;
+                if (dayKey) vehicleStatsMap[plate].days.add(dayKey);
+            });
         });
 
-        const worstVehicles = Object.entries(vehicleMap)
-            .map(([plate, total_expenses]) => ({ plate, total_expenses }))
+        const vehicleStatsList = Object.entries(vehicleStatsMap).map(([plate, st]) => ({
+            plate,
+            total_expenses: st.total_expenses,
+            days_count: st.days.size,
+            records_count: st.records_count
+        }));
+
+        const worstVehicles = [...vehicleStatsList]
             .sort((a, b) => b.total_expenses - a.total_expenses)
+            .slice(0, 8);
+
+        const mostFrequentVehicles = [...vehicleStatsList]
+            .sort(
+                (a, b) =>
+                    b.days_count - a.days_count ||
+                    b.records_count - a.records_count ||
+                    b.total_expenses - a.total_expenses
+            )
             .slice(0, 8);
 
         // --- D. HISTÓRICO DE GASTOS (POR MESES DEL PERÍODO) ---
@@ -300,6 +329,7 @@ r.get("/dashboard", async (req: Request, res: Response) => {
             },
             top_expense_items: topItems,
             worst_roi_vehicles: worstVehicles,
+            most_frequent_vehicles: mostFrequentVehicles,
             active_alerts: alerts || [],
             expenses_history: expensesHistory,
             daily_expenses: dailyExpenses,
