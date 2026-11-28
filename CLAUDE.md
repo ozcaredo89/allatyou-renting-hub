@@ -9,7 +9,7 @@ AllAtYou Renting Hub is an internal ERP for a car-rental/leasing fleet operator 
 - **API** (repo root, `src/`): Express 5 + TypeScript, talks to Supabase (Postgres + Storage). Deployed to Railway.
 - **Web** (`web/`): Vite + React 19 + TypeScript + Tailwind v4. Deployed to Vercel.
 
-Domain: driver payments/mora tracking, expense proration across vehicles, operational advances (loans) to drivers, monthly profit/ledger accounting, leasing/rent-to-own contracts, fleet GPS telemetry ("Oráculo"), vehicle inspections, expense audits, inventory/workshop, marketplace listings, and a WhatsApp/email reminders pipeline.
+Domain: driver payments/mora tracking, expense proration across vehicles, operational advances (loans) to drivers, monthly profit/ledger accounting, leasing/rent-to-own contracts, fleet GPS telemetry ("Oráculo"), vehicle inspections, expense audits, marketplace listings, and a WhatsApp/email reminders pipeline.
 
 ## Workflow & Git Flow (Obligatorio)
 
@@ -93,7 +93,6 @@ Cuando el usuario mencione una URL o pantalla, **ir directamente al archivo list
 | `/drivers` | `AdminDrivers.tsx` | `DriverModal.tsx` | `drivers.ts` | `conductores.md` |
 | `/recruitment` | `AdminRecruitment.tsx` | `DriverApplicationForm.tsx` | `driverApplications.ts` | — |
 | `/inspections`, `/inspections/new` | `AdminInspections.tsx`, `NewInspection.tsx`, `PublicInspectionView.tsx` | — | `inspections.ts` | `inspecciones.md`, `inspecciones-dashboard.md` |
-| `/inventory` | `AdminInventory.tsx` | — | `inventory.ts` | — |
 | `/marketplace` (→ `/recruitment?tab=vehicles`), `/rent`, `/rent-your-car` | `AdminRecruitment.tsx`, `RentCatalog.tsx`, `RentYourCar.tsx` | `VehicleApplicationForm.tsx`, `VehicleModelCombobox.tsx` | `marketplace.ts`, `vehicleApplications.ts` | `marketplace.md`, `vehiculos-onboarding.md` |
 | `/reminders-log` | `RemindersLog.tsx` | `ReminderSubscriptionCard.tsx` | `reminders.ts` | `recordatorios.md` |
 | `/oracle` | `AdminOracle.tsx` | `FleetMap.tsx`, `TopDwellLocations.tsx` | `oracle.ts`, `fleetMap.ts` (`src/oraculo/*`) | — |

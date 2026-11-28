@@ -37,7 +37,6 @@ import MileageEvidence from "./pages/MileageEvidence";
 import AdminTrips from "./pages/AdminTrips";
 import AdminAudits from "./pages/AdminAudits";
 import AdminOracle from "./pages/AdminOracle";
-import AdminInventory from "./pages/AdminInventory";
 
 // Rutas Públicas de Cliente / Subasta
 import BidTrip from "./pages/BidTrip";
@@ -113,7 +112,6 @@ export default function App() {
 
               {/* ACTIVOS */}
               <Route path="/vehicles" element={<AdminVehicles />} />
-              <Route path="/inventory" element={<AdminInventory />} />
               <Route path="/drivers" element={<AdminDrivers />} />
               <Route path="/recruitment" element={<AdminRecruitment />} />
 
