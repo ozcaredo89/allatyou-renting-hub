@@ -177,7 +177,6 @@ export default function AdminLayout() {
           <div className="mb-3">
             <SectionLabel text="Operación" />
             <NavItem to="/vehicles" icon="🚗" label="Flota" />
-            <NavItem to="/inventory" icon="📦" label="Inventario" />
             <NavItem to="/drivers" icon="🧢" label="Conductores" />
             <NavItem to="/recruitment" icon="👥" label="Reclutamiento" />
             <NavItem to="/advances" icon="💸" label="Anticipos" />
