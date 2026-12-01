@@ -31,23 +31,35 @@ r.put("/rules/:id", async (req: Request, res: Response) => {
         avg_price,
         max_allowed_price,
         expected_frequency_days,
+        price_tolerance_pct,
+        frequency_tolerance_days,
         is_active,
         keywords
     } = req.body;
 
     try {
+        const updatePayload: Record<string, any> = {
+            updated_at: new Date().toISOString()
+        };
+        if (item_name !== undefined) updatePayload.item_name = item_name;
+        if (category !== undefined) updatePayload.category = category;
+        if (avg_price !== undefined) updatePayload.avg_price = avg_price;
+        if (max_allowed_price !== undefined) updatePayload.max_allowed_price = max_allowed_price;
+        if (expected_frequency_days !== undefined) updatePayload.expected_frequency_days = expected_frequency_days;
+        if (price_tolerance_pct !== undefined) {
+            const parsed = Number(price_tolerance_pct);
+            updatePayload.price_tolerance_pct = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+        }
+        if (frequency_tolerance_days !== undefined) {
+            const parsed = Math.round(Number(frequency_tolerance_days));
+            updatePayload.frequency_tolerance_days = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+        }
+        if (is_active !== undefined) updatePayload.is_active = is_active;
+        if (keywords !== undefined) updatePayload.keywords = keywords;
+
         const { data, error } = await supabase
             .from("expense_audit_rules")
-            .update({
-                item_name,
-                category,
-                avg_price,
-                max_allowed_price,
-                expected_frequency_days,
-                is_active,
-                keywords,
-                updated_at: new Date().toISOString()
-            })
+            .update(updatePayload)
             .eq("id", id)
             .select()
             .single();
@@ -468,8 +480,96 @@ r.get("/heatmap", async (req: Request, res: Response) => {
 });
 
 // ==========================================
-// 4. RESOLVER ALERTA
+// 4. LISTAR / RESUMEN / LIMPIAR / RESOLVER ALERTAS
 // ==========================================
+r.get("/alerts/summary", async (_req: Request, res: Response) => {
+    try {
+        const { data, count, error } = await supabase
+            .from("expense_alerts")
+            .select("id, vehicle_plate, alert_type, message, actual_value, expected_value, created_at, expense_audit_rules(item_name), expenses(date, total_amount)", { count: "exact" })
+            .eq("is_resolved", false)
+            .order("created_at", { ascending: false })
+            .limit(5);
+
+        if (error) throw error;
+        return res.json({
+            active_alerts_count: count ?? (data?.length || 0),
+            latest_alerts: data || []
+        });
+    } catch (err: any) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+r.get("/alerts", async (req: Request, res: Response) => {
+    try {
+        const status = String(req.query.status || "active").toLowerCase();
+        const type = String(req.query.type || "all").toUpperCase();
+        const search = String(req.query.search || "").trim();
+        const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+        const offset = Math.max(0, Number(req.query.offset) || 0);
+
+        let q = supabase
+            .from("expense_alerts")
+            .select("*, expense_audit_rules(item_name), expenses(date, total_amount)", { count: "exact" })
+            .order("created_at", { ascending: false });
+
+        if (status === "active") {
+            q = q.eq("is_resolved", false);
+        } else if (status === "resolved") {
+            q = q.eq("is_resolved", true);
+        }
+
+        if (type === "PRICE_HIGH" || type === "FREQUENCY_HIGH") {
+            q = q.eq("alert_type", type);
+        }
+
+        if (search) {
+            const safeSearch = search.replace(/[,()]/g, " ").trim();
+            if (safeSearch) {
+                q = q.or(`vehicle_plate.ilike.%${safeSearch}%,message.ilike.%${safeSearch}%`);
+            }
+        }
+
+        const { data, count, error } = await q.range(offset, offset + limit - 1);
+        if (error) throw error;
+
+        return res.json({
+            alerts: data || [],
+            total: count ?? (data?.length || 0),
+            limit,
+            offset
+        });
+    } catch (err: any) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+r.post("/alerts/cleanup", async (req: Request, res: Response) => {
+    try {
+        const days = Math.max(1, Math.min(365, Math.round(Number(req.body?.days) || 30)));
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - days);
+        const cutoffIso = cutoff.toISOString();
+
+        const { data, error } = await supabase
+            .from("expense_alerts")
+            .update({
+                is_resolved: true,
+                resolved_at: new Date().toISOString(),
+                resolution_note: `Limpieza manual: alerta anterior a los últimos ${days} días`
+            })
+            .eq("is_resolved", false)
+            .lt("created_at", cutoffIso)
+            .select("id");
+
+        if (error) throw error;
+        return res.json({ success: true, resolved_count: (data || []).length });
+    } catch (err: any) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
 r.put("/alerts/:id/resolve", async (req: Request, res: Response) => {
     try {
         let { resolution_note } = req.body;
@@ -530,6 +630,8 @@ r.post("/analyze-input", async (req: Request, res: Response) => {
         let freqWarning = false;
 
         if (matchedRule.expected_frequency_days) {
+            const freqTolDays = Math.max(0, Number(matchedRule.frequency_tolerance_days || 0));
+            const minAllowedDays = Math.max(1, matchedRule.expected_frequency_days - freqTolDays);
             for (const plate of plates) {
                 // Buscamos manual en DB. Importante: usamos ilike con el item_name base de la regla
                 const { data: priorExpenses } = await supabase
@@ -544,19 +646,24 @@ r.post("/analyze-input", async (req: Request, res: Response) => {
                     const lastDate = new Date((priorExpenses as any)[0].date);
                     const diffDays = Math.floor((new Date().getTime() - lastDate.getTime()) / (1000 * 3600 * 24));
                     lastChanges[plate] = diffDays;
-                    if (diffDays < matchedRule.expected_frequency_days) {
+                    if (diffDays < minAllowedDays) {
                         freqWarning = true;
                     }
                 }
             }
         }
 
+        const priceTolPct = Math.max(0, Number(matchedRule.price_tolerance_pct || 0));
+        const freqTolDays = Math.max(0, Number(matchedRule.frequency_tolerance_days || 0));
+
         return res.json({
             suggestion: {
                 rule_id: matchedRule.id,
                 item_name: matchedRule.item_name,
                 max_allowed_price: matchedRule.max_allowed_price,
+                price_tolerance_pct: priceTolPct,
                 expected_frequency_days: matchedRule.expected_frequency_days,
+                frequency_tolerance_days: freqTolDays,
                 last_changes: lastChanges,
                 freq_warning: freqWarning
             }

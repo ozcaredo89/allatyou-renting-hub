@@ -36,6 +36,7 @@ export default function Login() {
 
   const done = (token: string, user: SessionUser) => {
     setSession(token, user);
+    try { sessionStorage.setItem("aay_alerts_prompt_pending", "1"); } catch {}
     navigate(next, { replace: true });
   };
 
@@ -78,6 +79,7 @@ export default function Login() {
       }
       // Abre el asistente guiado al entrar al panel
       sessionStorage.setItem("aay_onboarding_autoopen", "1");
+      try { sessionStorage.setItem("aay_alerts_prompt_pending", "1"); } catch {}
       navigate(next, { replace: true });
     });
   };

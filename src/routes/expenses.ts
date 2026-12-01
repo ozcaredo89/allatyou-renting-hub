@@ -49,6 +49,8 @@ async function checkExpenseAuditRules(expenseId: number, item: string, category:
         avg_price: totalAmount,
         max_allowed_price: Math.round(totalAmount * 1.25 * 100) / 100, // 25% de holgura por defecto
         expected_frequency_days: 60, // Frecuencia conservadora genérica
+        price_tolerance_pct: 0,
+        frequency_tolerance_days: 0,
         is_active: true,
         keywords: [normItem.split(" ")[0]?.substring(0, 15) || ""]
       }]);
@@ -59,20 +61,26 @@ async function checkExpenseAuditRules(expenseId: number, item: string, category:
     const expenseDate = new Date(date);
 
     for (const plate of plates) {
-      // 3. Revisión de Precio: ¿Supera el umbral máximo tolerado?
-      if (matchedRule.max_allowed_price && totalAmount > matchedRule.max_allowed_price) {
-        alertsToInsert.push({
-          expense_id: expenseId,
-          vehicle_plate: plate,
-          rule_id: matchedRule.id,
-          alert_type: "PRICE_HIGH",
-          message: `El gasto de "${item}" ($${totalAmount}) excede el tope permitido esperado ($${matchedRule.max_allowed_price}).`,
-          actual_value: totalAmount,
-          expected_value: matchedRule.max_allowed_price
-        });
+      // 3. Revisión de Precio: ¿Supera el umbral máximo tolerado (tope + % tolerancia)?
+      if (matchedRule.max_allowed_price) {
+        const priceTolPct = Math.max(0, Number(matchedRule.price_tolerance_pct || 0));
+        const effectiveMaxPrice = Math.round(Number(matchedRule.max_allowed_price) * (1 + priceTolPct / 100) * 100) / 100;
+        if (totalAmount > effectiveMaxPrice) {
+          alertsToInsert.push({
+            expense_id: expenseId,
+            vehicle_plate: plate,
+            rule_id: matchedRule.id,
+            alert_type: "PRICE_HIGH",
+            message: priceTolPct > 0
+              ? `El gasto de "${item}" ($${totalAmount}) excede el tope permitido ($${matchedRule.max_allowed_price} + ${priceTolPct}% tol. = $${effectiveMaxPrice}).`
+              : `El gasto de "${item}" ($${totalAmount}) excede el tope permitido esperado ($${effectiveMaxPrice}).`,
+            actual_value: totalAmount,
+            expected_value: effectiveMaxPrice
+          });
+        }
       }
 
-      // 4. Revisión de Frecuencia: ¿Se cambió muy pronto este repuesto?
+      // 4. Revisión de Frecuencia: ¿Se cambió muy pronto este repuesto (considerando tolerancia en días)?
       if (matchedRule.expected_frequency_days) {
         // Buscar el último gasto en este vehículo que parezca ser el mismo ítem
         const { data: priorExpenses } = await supabase
@@ -88,16 +96,20 @@ async function checkExpenseAuditRules(expenseId: number, item: string, category:
           const lastDate = new Date((priorExpenses as any[])[0].date);
           const diffTime = Math.abs(expenseDate.getTime() - lastDate.getTime());
           const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          const freqTolDays = Math.max(0, Number(matchedRule.frequency_tolerance_days || 0));
+          const minAllowedDays = Math.max(1, matchedRule.expected_frequency_days - freqTolDays);
 
-          if (matchedRule.expected_frequency_days && diffDays < matchedRule.expected_frequency_days) {
+          if (diffDays < minAllowedDays) {
             alertsToInsert.push({
               expense_id: expenseId,
               vehicle_plate: plate,
               rule_id: matchedRule.id,
               alert_type: "FREQUENCY_HIGH",
-              message: `Recambio sospechosamente prematuro. Se cambió a los ${diffDays} días, pero lo normal son ${matchedRule.expected_frequency_days} días.`,
+              message: freqTolDays > 0
+                ? `Recambio sospechosamente prematuro. Se cambió a los ${diffDays} días (esperado: ${matchedRule.expected_frequency_days} días, tolerancia: -${freqTolDays} días → mín. ${minAllowedDays} días).`
+                : `Recambio sospechosamente prematuro. Se cambió a los ${diffDays} días, pero lo normal son ${matchedRule.expected_frequency_days} días.`,
               actual_value: diffDays,
-              expected_value: matchedRule.expected_frequency_days
+              expected_value: minAllowedDays
             });
           }
         }
