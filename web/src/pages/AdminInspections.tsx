@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
 import { ensureBasicAuth, clearBasicAuth } from "../lib/auth";
-import { Eye, X, User, FileText, Truck, Edit, Save, History, Trash2, Gauge, Fuel, Share2, Timer, Car, AlertTriangle, PlayCircle, Rotate3d, Zap, Droplets, Wrench } from "lucide-react";
+import { Eye, X, User, FileText, Truck, Edit, Save, History, Trash2, Gauge, Fuel, Share2, Timer, Car, AlertTriangle, PlayCircle, Rotate3d, Zap, Droplets, Wrench, Activity } from "lucide-react";
 import { ImageViewer } from "../components/ImageViewer";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
 import { formatDuration } from "../utils/formatDuration";
+import {
+    OIL_LEVEL_OPTIONS,
+    COOLANT_RESERVOIR_OPTIONS,
+    DASHBOARD_IDLE_OPTIONS,
+    OIL_LEVEL_LABELS,
+    COOLANT_RESERVOIR_LABELS,
+    DASHBOARD_IDLE_LABELS,
+    needsWorkshopReview,
+    getCheckBadgeClass,
+} from "../utils/inspectionHelpers";
 
 const API = (import.meta.env.VITE_API_URL as string).replace(/\/+$/, "");
 
@@ -13,6 +23,7 @@ const PHOTO_LABELS: Record<string, string> = {
     left: "Lado Izquierdo",
     right: "Lado Derecho",
     engine: "Motor",
+    dashboard_running: "Tablero encendido (motor en ralentí)",
     interior_dash: "Tablero",
     interior_front: "Sillas Delanteras",
     interior_back: "Sillas Traseras",
@@ -58,6 +69,9 @@ type Inspection = {
     road_test?: boolean | null;
     electrical_harness_status?: "good" | "damaged" | null;
     coolant_leaks_status?: "no_leaks" | "leak_detected" | null;
+    oil_level_status?: "ok" | "low" | "dirty" | null;
+    coolant_reservoir_status?: "ok" | "low" | "water_rust" | null;
+    dashboard_idle_status?: "normal" | "check_engine" | "rough_idle" | "overheating" | null;
 };
 
 const continueUrlOf = (insp: Inspection) =>
@@ -200,8 +214,12 @@ export default function AdminInspections() {
         const dmgCount = insp.damages?.length || 0;
         const harnessText = insp.electrical_harness_status === 'good' ? '✔ Buen estado' : insp.electrical_harness_status === 'damaged' ? '✖ Tostada / Dañada' : null;
         const coolantText = insp.coolant_leaks_status === 'no_leaks' ? '✔ Sin fugas' : insp.coolant_leaks_status === 'leak_detected' ? '✖ Fuga detectada' : null;
+        const oilText = insp.oil_level_status ? (OIL_LEVEL_LABELS[insp.oil_level_status] || insp.oil_level_status) : null;
+        const reservoirText = insp.coolant_reservoir_status ? (COOLANT_RESERVOIR_LABELS[insp.coolant_reservoir_status] || insp.coolant_reservoir_status) : null;
+        const idleText = insp.dashboard_idle_status ? (DASHBOARD_IDLE_LABELS[insp.dashboard_idle_status] || insp.dashboard_idle_status) : null;
+        const workshopAlert = needsWorkshopReview(insp);
 
-        const text = `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n🚗 *Vehículo:* ${insp.vehicle_plate}\n📅 *Fecha:* ${formatDate(insp.created_at)}\n🔍 *Tipo:* ${typeLabel}\n👤 *Inspector:* ${insp.inspector_name || "N/A"}\n🛣️ *Kilometraje:* ${kmText}\n⛽ *Combustible:* ${fuelText}\n🚦 *Prueba de ruta:* ${insp.road_test ? "Sí" : insp.road_test === false ? "No" : "No registrado"}\n${harnessText ? `⚡ *Ramal eléctrico:* ${harnessText}\n` : ""}${coolantText ? `💧 *Fugas de refrigerante:* ${coolantText}\n` : ""}${dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : ""}${insp.duration_seconds ? `⏱️ *Duración de la revisión:* ${formatDuration(insp.duration_seconds)}\n` : ""}\n📸 *Ver reporte y fotos:* ${viewUrl}`;
+        const text = `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n${workshopAlert ? `🚨 *AVISO: REVISAR EN TALLER*\n` : ""}🚗 *Vehículo:* ${insp.vehicle_plate}\n📅 *Fecha:* ${formatDate(insp.created_at)}\n🔍 *Tipo:* ${typeLabel}\n👤 *Inspector:* ${insp.inspector_name || "N/A"}\n🛣️ *Kilometraje:* ${kmText}\n⛽ *Combustible:* ${fuelText}\n🚦 *Prueba de ruta:* ${insp.road_test ? "Sí" : insp.road_test === false ? "No" : "No registrado"}\n${harnessText ? `⚡ *Ramal eléctrico:* ${harnessText}\n` : ""}${coolantText ? `💧 *Fugas de refrigerante:* ${coolantText}\n` : ""}${oilText ? `🛢️ *Aceite:* ${oilText}\n` : ""}${reservoirText ? `🧪 *Tarro refrigerante:* ${reservoirText}\n` : ""}${idleText ? `📟 *Tablero / Ralentí:* ${idleText}\n` : ""}${dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : ""}${insp.duration_seconds ? `⏱️ *Duración de la revisión:* ${formatDuration(insp.duration_seconds)}\n` : ""}\n📸 *Ver reporte y fotos:* ${viewUrl}`;
 
         const cleanPhone = (insp.driver?.phone || "").replace(/\D/g, "");
         const waUrl = cleanPhone
@@ -319,7 +337,16 @@ export default function AdminInspections() {
                                                         <span className="px-2 py-1 rounded-full text-[10px] uppercase font-bold bg-emerald-50 text-emerald-700 whitespace-nowrap">Cerrada</span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4 font-black">{i.vehicle_plate}</td>
+                                                <td className="px-6 py-4 font-black">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span>{i.vehicle_plate}</span>
+                                                        {needsWorkshopReview(i) && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] uppercase font-black bg-rose-600 text-white whitespace-nowrap shadow-sm">
+                                                                <AlertTriangle className="w-3 h-3" /> Revisar en taller
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
                                                 <td className="px-6 py-4 text-slate-600">{i.driver?.full_name || "N/A"}</td>
                                                 <td className="px-6 py-4"><TypeBadge type={i.type} /></td>
                                                 <td className="px-6 py-4 font-mono font-bold text-slate-700">
@@ -543,11 +570,23 @@ export default function AdminInspections() {
                             </div>
 
                             {/* CHEQUEO DE VANO MOTOR / MECÁNICA */}
-                            {(selected.electrical_harness_status || selected.coolant_leaks_status || isEditing) && (
+                            {(selected.electrical_harness_status ||
+                                selected.coolant_leaks_status ||
+                                selected.oil_level_status ||
+                                selected.coolant_reservoir_status ||
+                                selected.dashboard_idle_status ||
+                                isEditing) && (
                                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-                                    <div className="flex items-center gap-2">
-                                        <Wrench className="w-4 h-4 text-emerald-600" />
-                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Chequeo Mecánico / Vano Motor</span>
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <div className="flex items-center gap-2">
+                                            <Wrench className="w-4 h-4 text-emerald-600" />
+                                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Chequeo Mecánico Crítico</span>
+                                        </div>
+                                        {needsWorkshopReview(isEditing ? editForm : selected) && (
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] uppercase font-black bg-rose-600 text-white shadow-sm">
+                                                <AlertTriangle className="w-3 h-3" /> Revisar en taller
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                                         <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
@@ -565,7 +604,7 @@ export default function AdminInspections() {
                                                     <option value="damaged">✖ Tostada / Dañada</option>
                                                 </select>
                                             ) : (
-                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${selected.electrical_harness_status === 'good' ? 'bg-emerald-100 text-emerald-800' : selected.electrical_harness_status === 'damaged' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-500'}`}>
+                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.electrical_harness_status)}`}>
                                                     {selected.electrical_harness_status === 'good' ? '✔ Buen estado' : selected.electrical_harness_status === 'damaged' ? '✖ Tostada / Dañada' : 'No registrado'}
                                                 </span>
                                             )}
@@ -586,8 +625,74 @@ export default function AdminInspections() {
                                                     <option value="leak_detected">✖ Fuga detectada</option>
                                                 </select>
                                             ) : (
-                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${selected.coolant_leaks_status === 'no_leaks' ? 'bg-emerald-100 text-emerald-800' : selected.coolant_leaks_status === 'leak_detected' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-500'}`}>
+                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.coolant_leaks_status)}`}>
                                                     {selected.coolant_leaks_status === 'no_leaks' ? '✔ Sin fugas' : selected.coolant_leaks_status === 'leak_detected' ? '✖ Fuga detectada' : 'No registrado'}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                            <span className="text-slate-600 font-medium flex items-center gap-1.5 text-xs">
+                                                <Droplets className="w-4 h-4 text-amber-600" /> Aceite:
+                                            </span>
+                                            {isEditing ? (
+                                                <select
+                                                    value={editForm.oil_level_status || ""}
+                                                    onChange={e => setEditForm({ ...editForm, oil_level_status: (e.target.value as "ok" | "low" | "dirty") || null })}
+                                                    className="p-1 text-xs border border-slate-300 rounded font-bold bg-white"
+                                                >
+                                                    <option value="">-- Sin registrar --</option>
+                                                    {OIL_LEVEL_OPTIONS.map(o => (
+                                                        <option key={o.value} value={o.value}>{o.badge}</option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.oil_level_status)}`}>
+                                                    {selected.oil_level_status ? (OIL_LEVEL_LABELS[selected.oil_level_status] || selected.oil_level_status) : 'No registrado'}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                            <span className="text-slate-600 font-medium flex items-center gap-1.5 text-xs">
+                                                <Droplets className="w-4 h-4 text-cyan-600" /> Tarro refrigerante:
+                                            </span>
+                                            {isEditing ? (
+                                                <select
+                                                    value={editForm.coolant_reservoir_status || ""}
+                                                    onChange={e => setEditForm({ ...editForm, coolant_reservoir_status: (e.target.value as "ok" | "low" | "water_rust") || null })}
+                                                    className="p-1 text-xs border border-slate-300 rounded font-bold bg-white"
+                                                >
+                                                    <option value="">-- Sin registrar --</option>
+                                                    {COOLANT_RESERVOIR_OPTIONS.map(o => (
+                                                        <option key={o.value} value={o.value}>{o.badge}</option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.coolant_reservoir_status)}`}>
+                                                    {selected.coolant_reservoir_status ? (COOLANT_RESERVOIR_LABELS[selected.coolant_reservoir_status] || selected.coolant_reservoir_status) : 'No registrado'}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100 sm:col-span-2">
+                                            <span className="text-slate-600 font-medium flex items-center gap-1.5 text-xs">
+                                                <Activity className="w-4 h-4 text-indigo-600" /> Tablero / motor en ralentí:
+                                            </span>
+                                            {isEditing ? (
+                                                <select
+                                                    value={editForm.dashboard_idle_status || ""}
+                                                    onChange={e => setEditForm({ ...editForm, dashboard_idle_status: (e.target.value as "normal" | "check_engine" | "rough_idle" | "overheating") || null })}
+                                                    className="p-1 text-xs border border-slate-300 rounded font-bold bg-white"
+                                                >
+                                                    <option value="">-- Sin registrar --</option>
+                                                    {DASHBOARD_IDLE_OPTIONS.map(o => (
+                                                        <option key={o.value} value={o.value}>{o.badge}</option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.dashboard_idle_status)}`}>
+                                                    {selected.dashboard_idle_status ? (DASHBOARD_IDLE_LABELS[selected.dashboard_idle_status] || selected.dashboard_idle_status) : 'No registrado'}
                                                 </span>
                                             )}
                                         </div>

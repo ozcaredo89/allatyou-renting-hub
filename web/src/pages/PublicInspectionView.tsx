@@ -1,9 +1,16 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Gauge, Fuel, Calendar, User, FileText, CheckCircle, Share2, ShieldCheck, Car, Timer, AlertTriangle, Users, Zap, Droplets, Wrench } from "lucide-react";
+import { Gauge, Fuel, Calendar, User, FileText, CheckCircle, Share2, ShieldCheck, Car, Timer, AlertTriangle, Users, Zap, Droplets, Wrench, Activity } from "lucide-react";
 import { ImageViewer } from "../components/ImageViewer";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
 import { formatDuration } from "../utils/formatDuration";
+import {
+  OIL_LEVEL_LABELS,
+  COOLANT_RESERVOIR_LABELS,
+  DASHBOARD_IDLE_LABELS,
+  needsWorkshopReview,
+  getCheckBadgeClass,
+} from "../utils/inspectionHelpers";
 
 const API = (import.meta.env.VITE_API_URL as string).replace(/\/+$/, "");
 
@@ -13,6 +20,7 @@ const PHOTO_LABELS: Record<string, string> = {
   left: "Lado Izquierdo",
   right: "Lado Derecho",
   engine: "Motor",
+  dashboard_running: "Tablero encendido (motor en ralentí)",
   interior_dash: "Tablero / Consola",
   interior_front: "Sillas Delanteras",
   interior_back: "Sillas Traseras",
@@ -47,6 +55,9 @@ interface PublicInspectionData {
   road_test?: boolean | null;
   electrical_harness_status?: string | null;
   coolant_leaks_status?: string | null;
+  oil_level_status?: string | null;
+  coolant_reservoir_status?: string | null;
+  dashboard_idle_status?: string | null;
   participants?: string[];
 }
 
@@ -91,9 +102,11 @@ export default function PublicInspectionView() {
     const fuelText = inspection.fuel_level ? (FUEL_LABELS[inspection.fuel_level]?.label || inspection.fuel_level) : "No registrado";
     const typeLabel = inspection.type === "entrega" ? "Entrega" : inspection.type === "recepcion" ? "Recepción" : "Control General";
     const dmgCount = inspection.damages?.length || 0;
+    const workshopAlert = needsWorkshopReview(inspection);
 
     const text =
       `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n` +
+      (workshopAlert ? `🚨 *AVISO: REVISAR EN TALLER*\n` : "") +
       `🚗 *Vehículo:* ${inspection.vehicle_plate}\n` +
       `📅 *Fecha:* ${formatDate(inspection.created_at)}\n` +
       `🔍 *Tipo:* ${typeLabel}\n` +
@@ -106,6 +119,15 @@ export default function PublicInspectionView() {
         : "") +
       (inspection.coolant_leaks_status
         ? `💧 *Fugas refrigerante:* ${inspection.coolant_leaks_status === "no_leaks" ? "✔ Sin fugas" : "✖ Fuga detectada"}\n`
+        : "") +
+      (inspection.oil_level_status
+        ? `🛢️ *Aceite:* ${OIL_LEVEL_LABELS[inspection.oil_level_status] || inspection.oil_level_status}\n`
+        : "") +
+      (inspection.coolant_reservoir_status
+        ? `🧪 *Tarro refrigerante:* ${COOLANT_RESERVOIR_LABELS[inspection.coolant_reservoir_status] || inspection.coolant_reservoir_status}\n`
+        : "") +
+      (inspection.dashboard_idle_status
+        ? `📟 *Tablero / Ralentí:* ${DASHBOARD_IDLE_LABELS[inspection.dashboard_idle_status] || inspection.dashboard_idle_status}\n`
         : "") +
       (dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : "") +
       `\n📸 *Ver reporte y fotos:* ${currentUrl}`;
@@ -202,6 +224,13 @@ export default function PublicInspectionView() {
           </div>
         )}
 
+        {needsWorkshopReview(inspection) && (
+          <div className="bg-rose-600 text-white rounded-2xl px-4 py-3 text-sm font-black flex items-center gap-2 shadow-md">
+            <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+            REVISAR EN TALLER — Se detectaron alertas en el chequeo mecánico crítico.
+          </div>
+        )}
+
         {/* PRUEBA DE RUTA, DURACIÓN Y PARTICIPANTES */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center gap-4">
@@ -235,10 +264,14 @@ export default function PublicInspectionView() {
           </div>
         )}
 
-        {(inspection.electrical_harness_status || inspection.coolant_leaks_status) && (
+        {(inspection.electrical_harness_status ||
+          inspection.coolant_leaks_status ||
+          inspection.oil_level_status ||
+          inspection.coolant_reservoir_status ||
+          inspection.dashboard_idle_status) && (
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
             <p className="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5">
-              <Wrench className="w-4 h-4 text-emerald-600" /> Chequeo Mecánico / Vano Motor
+              <Wrench className="w-4 h-4 text-emerald-600" /> Chequeo Mecánico Crítico
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               {inspection.electrical_harness_status && (
@@ -246,7 +279,7 @@ export default function PublicInspectionView() {
                   <span className="text-slate-600 font-medium flex items-center gap-1.5">
                     <Zap className="w-4 h-4 text-amber-500" /> Ramal eléctrico:
                   </span>
-                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${inspection.electrical_harness_status === 'good' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.electrical_harness_status)}`}>
                     {inspection.electrical_harness_status === 'good' ? '✔ Buen estado' : '✖ Tostada / Dañada'}
                   </span>
                 </div>
@@ -256,8 +289,38 @@ export default function PublicInspectionView() {
                   <span className="text-slate-600 font-medium flex items-center gap-1.5">
                     <Droplets className="w-4 h-4 text-blue-500" /> Fugas de refrigerante:
                   </span>
-                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${inspection.coolant_leaks_status === 'no_leaks' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.coolant_leaks_status)}`}>
                     {inspection.coolant_leaks_status === 'no_leaks' ? '✔ Sin fugas' : '✖ Fuga detectada'}
+                  </span>
+                </div>
+              )}
+              {inspection.oil_level_status && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                    <Droplets className="w-4 h-4 text-amber-600" /> Aceite:
+                  </span>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.oil_level_status)}`}>
+                    {OIL_LEVEL_LABELS[inspection.oil_level_status] || inspection.oil_level_status}
+                  </span>
+                </div>
+              )}
+              {inspection.coolant_reservoir_status && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                    <Droplets className="w-4 h-4 text-cyan-600" /> Tarro refrigerante:
+                  </span>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.coolant_reservoir_status)}`}>
+                    {COOLANT_RESERVOIR_LABELS[inspection.coolant_reservoir_status] || inspection.coolant_reservoir_status}
+                  </span>
+                </div>
+              )}
+              {inspection.dashboard_idle_status && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 sm:col-span-2">
+                  <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-indigo-600" /> Tablero / motor en ralentí:
+                  </span>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.dashboard_idle_status)}`}>
+                    {DASHBOARD_IDLE_LABELS[inspection.dashboard_idle_status] || inspection.dashboard_idle_status}
                   </span>
                 </div>
               )}

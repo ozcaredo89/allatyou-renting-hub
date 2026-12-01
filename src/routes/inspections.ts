@@ -29,19 +29,23 @@ const parseRoadTest = (raw: unknown): boolean | null | undefined => {
   return raw === true || raw === "true";
 };
 
-const VALID_HARNESS_STATUS = ["good", "damaged"];
-const parseHarnessStatus = (raw: unknown): string | null | undefined => {
+const parseEnum = (valid: readonly string[], raw: unknown): string | null | undefined => {
   if (raw === undefined) return undefined;
   if (raw === null || raw === "") return null;
-  return VALID_HARNESS_STATUS.includes(String(raw)) ? String(raw) : null;
+  return valid.includes(String(raw)) ? String(raw) : null;
 };
 
-const VALID_COOLANT_STATUS = ["no_leaks", "leak_detected"];
-const parseCoolantStatus = (raw: unknown): string | null | undefined => {
-  if (raw === undefined) return undefined;
-  if (raw === null || raw === "") return null;
-  return VALID_COOLANT_STATUS.includes(String(raw)) ? String(raw) : null;
-};
+const VALID_HARNESS_STATUS = ["good", "damaged"] as const;
+const VALID_COOLANT_STATUS = ["no_leaks", "leak_detected"] as const;
+const VALID_OIL_LEVEL_STATUS = ["ok", "low", "dirty"] as const;
+const VALID_COOLANT_RESERVOIR_STATUS = ["ok", "low", "water_rust"] as const;
+const VALID_DASHBOARD_IDLE_STATUS = ["normal", "check_engine", "rough_idle", "overheating"] as const;
+
+const parseHarnessStatus = (raw: unknown) => parseEnum(VALID_HARNESS_STATUS, raw);
+const parseCoolantStatus = (raw: unknown) => parseEnum(VALID_COOLANT_STATUS, raw);
+const parseOilLevelStatus = (raw: unknown) => parseEnum(VALID_OIL_LEVEL_STATUS, raw);
+const parseCoolantReservoirStatus = (raw: unknown) => parseEnum(VALID_COOLANT_RESERVOIR_STATUS, raw);
+const parseDashboardIdleStatus = (raw: unknown) => parseEnum(VALID_DASHBOARD_IDLE_STATUS, raw);
 
 const cleanPhotosOnly = (photos: unknown): Record<string, string> => {
   if (!photos || typeof photos !== "object") return {};
@@ -114,6 +118,60 @@ const hasPhotos = (photos: unknown, damages?: unknown) => {
   return false;
 };
 
+// Validación al finalizar: Control (type = 'general') exige km, gasolina, prueba de ruta,
+// los 5 chequeos mecánicos críticos y la foto del tablero encendido. Entrega/Recepción mantienen regla actual.
+const validateFinalize = (data: {
+  type?: string | null;
+  mileage?: number | null;
+  fuel_level?: string | null;
+  road_test?: boolean | null;
+  electrical_harness_status?: string | null;
+  coolant_leaks_status?: string | null;
+  oil_level_status?: string | null;
+  coolant_reservoir_status?: string | null;
+  dashboard_idle_status?: string | null;
+  photos?: unknown;
+  damages?: unknown;
+}): string | null => {
+  const type = data.type || "general";
+  if (type === "general") {
+    if (data.mileage === null || data.mileage === undefined || isNaN(Number(data.mileage)) || Number(data.mileage) <= 0) {
+      return "El kilometraje es obligatorio para finalizar una revisión de Control";
+    }
+    if (!data.fuel_level || !VALID_FUEL_LEVELS.includes(String(data.fuel_level))) {
+      return "El nivel de gasolina es obligatorio para finalizar una revisión de Control";
+    }
+    if (data.road_test === null || data.road_test === undefined) {
+      return "Debes indicar si la revisión incluyó prueba de ruta (sí / no)";
+    }
+    if (!data.electrical_harness_status) {
+      return "Debes marcar el estado de la coraza del ramal eléctrico";
+    }
+    if (!data.coolant_leaks_status) {
+      return "Debes marcar si hay fugas de refrigerante";
+    }
+    if (!data.oil_level_status) {
+      return "Debes marcar el nivel y estado del aceite";
+    }
+    if (!data.coolant_reservoir_status) {
+      return "Debes marcar el estado del tarro de refrigerante";
+    }
+    if (!data.dashboard_idle_status) {
+      return "Debes marcar el estado del tablero / ralentí";
+    }
+    const clean = cleanPhotosOnly(data.photos);
+    if (!clean.dashboard_running) {
+      return "Debes subir la foto del tablero encendido (motor en ralentí)";
+    }
+    return null;
+  }
+
+  if (!hasPhotos(data.photos, data.damages)) {
+    return "Debes subir al menos una foto";
+  }
+  return null;
+};
+
 // Duración efectiva de la revisión: usa elapsed_seconds del cronómetro si viene (descuenta pausas),
 // o cae al cálculo pared (completedAt - startedAt) como respaldo.
 const computeDuration = (
@@ -183,6 +241,12 @@ const buildFormUpdates = (body: any) => {
   if (harness !== undefined) updates.electrical_harness_status = harness;
   const coolant = parseCoolantStatus(body.coolant_leaks_status);
   if (coolant !== undefined) updates.coolant_leaks_status = coolant;
+  const oilLevel = parseOilLevelStatus(body.oil_level_status);
+  if (oilLevel !== undefined) updates.oil_level_status = oilLevel;
+  const coolantReservoir = parseCoolantReservoirStatus(body.coolant_reservoir_status);
+  if (coolantReservoir !== undefined) updates.coolant_reservoir_status = coolantReservoir;
+  const dashboardIdle = parseDashboardIdleStatus(body.dashboard_idle_status);
+  if (dashboardIdle !== undefined) updates.dashboard_idle_status = dashboardIdle;
   return updates;
 };
 
@@ -223,19 +287,34 @@ r.post("/", async (req: Request, res: Response) => {
 
   try {
     if (!body.vehicle_plate) return res.status(400).json({ error: "Falta la placa" });
-    if (!isDraft && !hasPhotos(body.photos, body.damages)) {
-      return res.status(400).json({ error: "Debes subir al menos una foto" });
-    }
 
     const plate = String(body.vehicle_plate).toUpperCase().trim();
     const now = new Date();
     const startedAt = body.started_at ? new Date(body.started_at).toISOString() : now.toISOString();
+    const formUpdates = buildFormUpdates(body);
+
+    if (!isDraft) {
+      const validationError = validateFinalize({
+        type: formUpdates.type || "general",
+        mileage: formUpdates.mileage,
+        fuel_level: formUpdates.fuel_level,
+        road_test: formUpdates.road_test,
+        electrical_harness_status: formUpdates.electrical_harness_status,
+        coolant_leaks_status: formUpdates.coolant_leaks_status,
+        oil_level_status: formUpdates.oil_level_status,
+        coolant_reservoir_status: formUpdates.coolant_reservoir_status,
+        dashboard_idle_status: formUpdates.dashboard_idle_status,
+        photos: formUpdates.photos ?? body.photos,
+        damages: formUpdates.damages ?? body.damages,
+      });
+      if (validationError) return res.status(400).json({ error: validationError });
+    }
 
     const insertPayload: Record<string, any> = {
       vehicle_plate: plate,
       type: "general",
       photos: {},
-      ...buildFormUpdates(body),
+      ...formUpdates,
       status: isDraft ? "draft" : "completed",
       continue_token: isDraft ? randomUUID() : null,
       started_at: startedAt,
@@ -315,6 +394,12 @@ r.put("/:id", async (req: Request, res: Response) => {
     if (harness !== undefined) updates.electrical_harness_status = harness;
     const coolant = parseCoolantStatus(body.coolant_leaks_status);
     if (coolant !== undefined) updates.coolant_leaks_status = coolant;
+    const oilLevel = parseOilLevelStatus(body.oil_level_status);
+    if (oilLevel !== undefined) updates.oil_level_status = oilLevel;
+    const coolantReservoir = parseCoolantReservoirStatus(body.coolant_reservoir_status);
+    if (coolantReservoir !== undefined) updates.coolant_reservoir_status = coolantReservoir;
+    const dashboardIdle = parseDashboardIdleStatus(body.dashboard_idle_status);
+    if (dashboardIdle !== undefined) updates.dashboard_idle_status = dashboardIdle;
 
     let { data: updatedInspection, error: updateError } = await supabase
       .from("inspections")
@@ -431,7 +516,7 @@ publicInspectionsRoutes.put("/continue/:token", async (req: Request, res: Respon
   try {
     const { data: current, error: findErr } = await supabase
       .from("inspections")
-      .select("id, status, started_at, vehicle_plate, photos")
+      .select("id, status, started_at, vehicle_plate, type, mileage, fuel_level, road_test, electrical_harness_status, coolant_leaks_status, oil_level_status, coolant_reservoir_status, dashboard_idle_status, photos, damages")
       .eq("continue_token", token)
       .maybeSingle();
 
@@ -447,7 +532,20 @@ publicInspectionsRoutes.put("/continue/:token", async (req: Request, res: Respon
     const photos = updates.photos !== undefined ? updates.photos : current.photos;
 
     if (finalize) {
-      if (!hasPhotos(photos, body.damages)) return res.status(400).json({ error: "Debes subir al menos una foto" });
+      const validationError = validateFinalize({
+        type: updates.type !== undefined ? updates.type : current.type,
+        mileage: updates.mileage !== undefined ? updates.mileage : current.mileage,
+        fuel_level: updates.fuel_level !== undefined ? updates.fuel_level : current.fuel_level,
+        road_test: updates.road_test !== undefined ? updates.road_test : current.road_test,
+        electrical_harness_status: updates.electrical_harness_status !== undefined ? updates.electrical_harness_status : current.electrical_harness_status,
+        coolant_leaks_status: updates.coolant_leaks_status !== undefined ? updates.coolant_leaks_status : current.coolant_leaks_status,
+        oil_level_status: updates.oil_level_status !== undefined ? updates.oil_level_status : current.oil_level_status,
+        coolant_reservoir_status: updates.coolant_reservoir_status !== undefined ? updates.coolant_reservoir_status : current.coolant_reservoir_status,
+        dashboard_idle_status: updates.dashboard_idle_status !== undefined ? updates.dashboard_idle_status : current.dashboard_idle_status,
+        photos,
+        damages: updates.damages !== undefined ? updates.damages : (current.damages ?? body.damages),
+      });
+      if (validationError) return res.status(400).json({ error: validationError });
       const now = new Date();
       updates.status = "completed";
       updates.completed_at = now.toISOString();
