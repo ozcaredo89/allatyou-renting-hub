@@ -4,7 +4,18 @@ import { ensureBasicAuth } from "../lib/auth";
 import { compressImage } from "../utils/compressImage";
 import { formatDuration } from "../utils/formatDuration";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
-import { Camera, X, Check, Plus, Image as ImageIcon, Gauge, Fuel, Share2, CheckCircle2, RotateCcw, ArrowRight, Timer, Car, Save, Users, Play, Pause, AlertCircle, Search, Wrench, Zap, Droplets } from "lucide-react";
+import { Camera, X, Check, Plus, Image as ImageIcon, Gauge, Fuel, Share2, CheckCircle2, RotateCcw, ArrowRight, Timer, Car, Save, Users, Play, Pause, AlertCircle, Search, Wrench, Zap, Droplets, AlertTriangle, Activity } from "lucide-react";
+import {
+  OIL_LEVEL_OPTIONS,
+  COOLANT_RESERVOIR_OPTIONS,
+  DASHBOARD_IDLE_OPTIONS,
+  OIL_LEVEL_LABELS,
+  COOLANT_RESERVOIR_LABELS,
+  DASHBOARD_IDLE_LABELS,
+  needsWorkshopReview,
+  getCheckBadgeClass,
+  getCheckTextClass,
+} from "../utils/inspectionHelpers";
 
 const API = (import.meta.env.VITE_API_URL as string).replace(/\/+$/, "");
 
@@ -14,6 +25,7 @@ const PHOTO_FIELDS = [
   { key: "left", label: "Lado Izquierdo", section: "Exterior" },
   { key: "right", label: "Lado Derecho", section: "Exterior" },
   { key: "engine", label: "Motor", section: "Mecánica" },
+  { key: "dashboard_running", label: "Tablero encendido (motor en ralentí)", section: "Mecánica" },
   { key: "interior_dash", label: "Tablero / Consola", section: "Interior" },
   { key: "interior_front", label: "Sillas Delanteras", section: "Interior" },
   { key: "interior_back", label: "Sillas Traseras", section: "Interior" },
@@ -70,6 +82,9 @@ interface CreatedInspectionResult {
   road_test?: boolean | null;
   electrical_harness_status?: string | null;
   coolant_leaks_status?: string | null;
+  oil_level_status?: string | null;
+  coolant_reservoir_status?: string | null;
+  dashboard_idle_status?: string | null;
   duration_seconds?: number | null;
   started_at?: string | null;
   continue_token?: string | null;
@@ -93,7 +108,7 @@ const emptyForm = () => ({
   driver_id: "",
   type: "general",
   mileage: "",
-  fuel_level: "1/2",
+  fuel_level: "",
   comments: "",
   inspector_name: lastInspectorName(),
   photos: {} as Record<string, string>,
@@ -101,6 +116,9 @@ const emptyForm = () => ({
   road_test: null as boolean | null,
   electrical_harness_status: null as string | null,
   coolant_leaks_status: null as string | null,
+  oil_level_status: null as string | null,
+  coolant_reservoir_status: null as string | null,
+  dashboard_idle_status: null as string | null,
 });
 
 export default function NewInspection() {
@@ -183,7 +201,7 @@ export default function NewInspection() {
           driver_id: d.driver_id ? String(d.driver_id) : "",
           type: d.type || "general",
           mileage: d.mileage ? String(d.mileage) : "",
-          fuel_level: d.fuel_level || "1/2",
+          fuel_level: d.fuel_level || "",
           comments: d.comments || "",
           inspector_name: lastInspectorName(),
           photos: d.photos || {},
@@ -191,6 +209,9 @@ export default function NewInspection() {
           road_test: d.road_test ?? null,
           electrical_harness_status: d.electrical_harness_status ?? null,
           coolant_leaks_status: d.coolant_leaks_status ?? null,
+          oil_level_status: d.oil_level_status ?? null,
+          coolant_reservoir_status: d.coolant_reservoir_status ?? null,
+          dashboard_idle_status: d.dashboard_idle_status ?? null,
         });
         if (d.started_at) setStartedAt(new Date(d.started_at));
         const initialAccum =
@@ -445,6 +466,9 @@ export default function NewInspection() {
       road_test: form.road_test,
       electrical_harness_status: form.electrical_harness_status,
       coolant_leaks_status: form.coolant_leaks_status,
+      oil_level_status: form.oil_level_status,
+      coolant_reservoir_status: form.coolant_reservoir_status,
+      dashboard_idle_status: form.dashboard_idle_status,
       started_at: startedAt.toISOString(),
       elapsed_seconds: currentElapsed,
     };
@@ -482,13 +506,44 @@ export default function NewInspection() {
     e.preventDefault();
     const err = validateBase();
     if (err) return alert(err);
-    const hasAnyEvidencePhoto =
-      Object.keys(form.photos).length > 0 || form.damages.some((d) => !!d.photoUrl);
-    if (!hasAnyEvidencePhoto) {
-      return alert("Por favor toma al menos una foto de evidencia");
-    }
-    if (form.road_test === null) {
-      return alert("Indica si la revisión incluyó prueba de ruta (sí / no)");
+
+    if (form.type === "general") {
+      if (!form.mileage || isNaN(Number(form.mileage)) || Number(form.mileage) <= 0) {
+        return alert("Ingresa el kilometraje del vehículo para finalizar la revisión de Control");
+      }
+      if (!form.fuel_level) {
+        return alert("Selecciona el nivel de gasolina para finalizar la revisión de Control");
+      }
+      if (form.road_test === null) {
+        return alert("Indica si la revisión incluyó prueba de ruta (sí / no)");
+      }
+      if (!form.electrical_harness_status) {
+        return alert("Marca el estado de la coraza del ramal eléctrico");
+      }
+      if (!form.coolant_leaks_status) {
+        return alert("Marca si hay fugas de refrigerante");
+      }
+      if (!form.oil_level_status) {
+        return alert("Marca el nivel y estado del aceite");
+      }
+      if (!form.coolant_reservoir_status) {
+        return alert("Marca el estado del tarro de refrigerante");
+      }
+      if (!form.dashboard_idle_status) {
+        return alert("Marca el estado del tablero / ralentí");
+      }
+      if (!form.photos.dashboard_running) {
+        return alert("Debes tomar la foto del tablero encendido (motor en ralentí)");
+      }
+    } else {
+      const hasAnyEvidencePhoto =
+        Object.keys(form.photos).length > 0 || form.damages.some((d) => !!d.photoUrl);
+      if (!hasAnyEvidencePhoto) {
+        return alert("Por favor toma al menos una foto de evidencia");
+      }
+      if (form.road_test === null) {
+        return alert("Indica si la revisión incluyó prueba de ruta (sí / no)");
+      }
     }
 
     setLoading(true);
@@ -562,9 +617,11 @@ export default function NewInspection() {
         ? "Recepción"
         : "Control General";
     const dmgCount = createdInspection.damages?.length || 0;
+    const workshopAlert = needsWorkshopReview(createdInspection);
 
     const text =
       `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n` +
+      (workshopAlert ? `🚨 *AVISO: REVISAR EN TALLER*\n` : "") +
       `🚗 *Vehículo:* ${createdInspection.vehicle_plate}\n` +
       `📅 *Fecha:* ${new Date().toLocaleDateString("es-CO", { dateStyle: "medium" })}\n` +
       `🔍 *Tipo:* ${typeLabel}\n` +
@@ -577,6 +634,15 @@ export default function NewInspection() {
         : "") +
       (createdInspection.coolant_leaks_status
         ? `💧 *Fugas refrigerante:* ${createdInspection.coolant_leaks_status === "no_leaks" ? "✔ Sin fugas" : "✖ Fuga detectada"}\n`
+        : "") +
+      (createdInspection.oil_level_status
+        ? `🛢️ *Aceite:* ${OIL_LEVEL_LABELS[createdInspection.oil_level_status] || createdInspection.oil_level_status}\n`
+        : "") +
+      (createdInspection.coolant_reservoir_status
+        ? `🧪 *Tarro refrigerante:* ${COOLANT_RESERVOIR_LABELS[createdInspection.coolant_reservoir_status] || createdInspection.coolant_reservoir_status}\n`
+        : "") +
+      (createdInspection.dashboard_idle_status
+        ? `📟 *Tablero / Ralentí:* ${DASHBOARD_IDLE_LABELS[createdInspection.dashboard_idle_status] || createdInspection.dashboard_idle_status}\n`
         : "") +
       (dmgCount > 0 ? `⚠️ *Daños / Detalles marcados en 3D:* ${dmgCount}\n` : "") +
       (createdInspection.duration_seconds
@@ -1063,6 +1129,9 @@ export default function NewInspection() {
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                     <Gauge className="w-4 h-4 text-emerald-600" />
                     Kilometraje Actual (Odómetro)
+                    {form.type === "general" && (
+                      <span className="text-[10px] font-black text-rose-600 normal-case">* Obligatorio</span>
+                    )}
                   </label>
                   {form.mileage && (
                     <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
@@ -1095,11 +1164,14 @@ export default function NewInspection() {
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                     <Fuel className="w-4 h-4 text-amber-600" />
                     Tanque de Gasolina
+                    {form.type === "general" && (
+                      <span className="text-[10px] font-black text-rose-600 normal-case">* Obligatorio</span>
+                    )}
                   </label>
                   <span className="text-xs font-black text-slate-700">
                     Nivel:{" "}
-                    <span className="text-emerald-600 uppercase">
-                      {FUEL_OPTIONS.find((f) => f.value === form.fuel_level)?.label || form.fuel_level}
+                    <span className={`uppercase ${form.fuel_level ? "text-emerald-600" : "text-slate-400"}`}>
+                      {FUEL_OPTIONS.find((f) => f.value === form.fuel_level)?.label || form.fuel_level || "Sin marcar"}
                     </span>
                   </span>
                 </div>
@@ -1282,6 +1354,118 @@ export default function NewInspection() {
                     </button>
                   </div>
                 </div>
+
+                {/* 3. Nivel y estado del aceite */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Droplets className="w-3.5 h-3.5 text-amber-600" />
+                      Nivel y estado del aceite
+                    </label>
+                    {form.oil_level_status && (
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${getCheckBadgeClass(form.oil_level_status)}`}>
+                        {OIL_LEVEL_LABELS[form.oil_level_status] || form.oil_level_status}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {OIL_LEVEL_OPTIONS.map((opt) => {
+                      const active = form.oil_level_status === opt.value;
+                      const activeCls =
+                        opt.tone === "good"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : opt.tone === "warn"
+                          ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                          : "bg-rose-600 text-white border-rose-600 shadow-sm";
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setForm({ ...form, oil_level_status: opt.value })}
+                          className={`py-3 px-2 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center text-center ${
+                            active ? activeCls : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 4. Tarro / depósito de refrigerante */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Droplets className="w-3.5 h-3.5 text-cyan-600" />
+                      Tarro de refrigerante
+                    </label>
+                    {form.coolant_reservoir_status && (
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${getCheckBadgeClass(form.coolant_reservoir_status)}`}>
+                        {COOLANT_RESERVOIR_LABELS[form.coolant_reservoir_status] || form.coolant_reservoir_status}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {COOLANT_RESERVOIR_OPTIONS.map((opt) => {
+                      const active = form.coolant_reservoir_status === opt.value;
+                      const activeCls =
+                        opt.tone === "good"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : opt.tone === "warn"
+                          ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                          : "bg-rose-600 text-white border-rose-600 shadow-sm";
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setForm({ ...form, coolant_reservoir_status: opt.value })}
+                          className={`py-3 px-2 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center text-center ${
+                            active ? activeCls : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Tablero y motor en ralentí */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-indigo-600" />
+                      Tablero / motor en ralentí
+                    </label>
+                    {form.dashboard_idle_status && (
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${getCheckBadgeClass(form.dashboard_idle_status)}`}>
+                        {DASHBOARD_IDLE_LABELS[form.dashboard_idle_status] || form.dashboard_idle_status}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {DASHBOARD_IDLE_OPTIONS.map((opt) => {
+                      const active = form.dashboard_idle_status === opt.value;
+                      const activeCls =
+                        opt.tone === "good"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : "bg-rose-600 text-white border-rose-600 shadow-sm";
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setForm({ ...form, dashboard_idle_status: opt.value })}
+                          className={`py-3 px-2 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center text-center ${
+                            active ? activeCls : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* 4.2 SILUETA 3D 360° INTERACTIVA DE DAÑOS */}
@@ -1320,6 +1504,11 @@ export default function NewInspection() {
                         <div key={field.key} className="relative">
                           <label className="block text-[11px] font-bold text-slate-600 mb-1 truncate">
                             {field.label}
+                            {form.type === "general" && field.key === "dashboard_running" && (
+                              <span className="ml-1 text-[9px] font-black text-rose-600 uppercase">
+                                * Obligatoria
+                              </span>
+                            )}
                           </label>
 
                           {form.photos[field.key] ? (
@@ -1580,6 +1769,14 @@ export default function NewInspection() {
               </p>
             </div>
 
+            {/* AVISO VISUAL REVISAR EN TALLER */}
+            {needsWorkshopReview(createdInspection) && (
+              <div className="bg-rose-600 text-white rounded-xl p-3 flex items-center justify-center gap-2 font-black text-xs uppercase tracking-wider shadow-md">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                Revisar en taller
+              </div>
+            )}
+
             {/* RESUMEN RÁPIDO */}
             <div className="bg-slate-50 rounded-2xl p-4 text-left text-xs space-y-2 border border-slate-200">
               <div className="flex justify-between">
@@ -1617,6 +1814,30 @@ export default function NewInspection() {
                   <span className="text-slate-400 font-bold">Fugas refrigerante:</span>
                   <span className={`font-bold ${createdInspection.coolant_leaks_status === "no_leaks" ? "text-emerald-700" : "text-rose-700"}`}>
                     {createdInspection.coolant_leaks_status === "no_leaks" ? "✔ Sin fugas" : "✖ Fuga detectada"}
+                  </span>
+                </div>
+              )}
+              {createdInspection.oil_level_status && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-bold">Aceite:</span>
+                  <span className={`font-bold ${getCheckTextClass(createdInspection.oil_level_status)}`}>
+                    {OIL_LEVEL_LABELS[createdInspection.oil_level_status] || createdInspection.oil_level_status}
+                  </span>
+                </div>
+              )}
+              {createdInspection.coolant_reservoir_status && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-bold">Tarro refrigerante:</span>
+                  <span className={`font-bold ${getCheckTextClass(createdInspection.coolant_reservoir_status)}`}>
+                    {COOLANT_RESERVOIR_LABELS[createdInspection.coolant_reservoir_status] || createdInspection.coolant_reservoir_status}
+                  </span>
+                </div>
+              )}
+              {createdInspection.dashboard_idle_status && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-bold">Tablero / Ralentí:</span>
+                  <span className={`font-bold ${getCheckTextClass(createdInspection.dashboard_idle_status)}`}>
+                    {DASHBOARD_IDLE_LABELS[createdInspection.dashboard_idle_status] || createdInspection.dashboard_idle_status}
                   </span>
                 </div>
               )}
