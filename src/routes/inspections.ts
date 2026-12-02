@@ -40,12 +40,21 @@ const VALID_COOLANT_STATUS = ["no_leaks", "leak_detected"] as const;
 const VALID_OIL_LEVEL_STATUS = ["ok", "low", "dirty"] as const;
 const VALID_COOLANT_RESERVOIR_STATUS = ["ok", "low", "water_rust"] as const;
 const VALID_DASHBOARD_IDLE_STATUS = ["normal", "check_engine", "rough_idle", "overheating"] as const;
+const VALID_OBD_SCAN_STATUS = ["no_codes", "pending_codes", "active_codes"] as const;
 
 const parseHarnessStatus = (raw: unknown) => parseEnum(VALID_HARNESS_STATUS, raw);
 const parseCoolantStatus = (raw: unknown) => parseEnum(VALID_COOLANT_STATUS, raw);
 const parseOilLevelStatus = (raw: unknown) => parseEnum(VALID_OIL_LEVEL_STATUS, raw);
 const parseCoolantReservoirStatus = (raw: unknown) => parseEnum(VALID_COOLANT_RESERVOIR_STATUS, raw);
 const parseDashboardIdleStatus = (raw: unknown) => parseEnum(VALID_DASHBOARD_IDLE_STATUS, raw);
+const parseObdScanStatus = (raw: unknown) => parseEnum(VALID_OBD_SCAN_STATUS, raw);
+
+const parseObdCodes = (raw: unknown): string | null | undefined => {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const trimmed = String(raw).trim();
+  return trimmed ? trimmed : null;
+};
 
 const cleanPhotosOnly = (photos: unknown): Record<string, string> => {
   if (!photos || typeof photos !== "object") return {};
@@ -130,6 +139,7 @@ const validateFinalize = (data: {
   oil_level_status?: string | null;
   coolant_reservoir_status?: string | null;
   dashboard_idle_status?: string | null;
+  obd_scan_status?: string | null;
   photos?: unknown;
   damages?: unknown;
 }): string | null => {
@@ -159,9 +169,15 @@ const validateFinalize = (data: {
     if (!data.dashboard_idle_status) {
       return "Debes marcar el estado del tablero / ralentí";
     }
+    if (!data.obd_scan_status) {
+      return "Debes marcar el resultado del escáner OBD (computadora)";
+    }
     const clean = cleanPhotosOnly(data.photos);
     if (!clean.dashboard_running) {
-      return "Debes subir la foto del tablero encendido (motor en ralentí)";
+      return "Debes subir la foto del tablero encendido (testigos y km)";
+    }
+    if (data.obd_scan_status !== "no_codes" && !clean.obd_scan) {
+      return "Debes subir la foto de la pantalla del escáner OBD";
     }
     return null;
   }
@@ -247,6 +263,11 @@ const buildFormUpdates = (body: any) => {
   if (coolantReservoir !== undefined) updates.coolant_reservoir_status = coolantReservoir;
   const dashboardIdle = parseDashboardIdleStatus(body.dashboard_idle_status);
   if (dashboardIdle !== undefined) updates.dashboard_idle_status = dashboardIdle;
+  const obdScan = parseObdScanStatus(body.obd_scan_status);
+  if (obdScan !== undefined) updates.obd_scan_status = obdScan;
+  const obdCodes = parseObdCodes(body.obd_codes);
+  if (obdCodes !== undefined) updates.obd_codes = obdCodes;
+  if (obdScan === "no_codes") updates.obd_codes = null;
   return updates;
 };
 
@@ -304,6 +325,7 @@ r.post("/", async (req: Request, res: Response) => {
         oil_level_status: formUpdates.oil_level_status,
         coolant_reservoir_status: formUpdates.coolant_reservoir_status,
         dashboard_idle_status: formUpdates.dashboard_idle_status,
+        obd_scan_status: formUpdates.obd_scan_status,
         photos: formUpdates.photos ?? body.photos,
         damages: formUpdates.damages ?? body.damages,
       });
@@ -400,6 +422,11 @@ r.put("/:id", async (req: Request, res: Response) => {
     if (coolantReservoir !== undefined) updates.coolant_reservoir_status = coolantReservoir;
     const dashboardIdle = parseDashboardIdleStatus(body.dashboard_idle_status);
     if (dashboardIdle !== undefined) updates.dashboard_idle_status = dashboardIdle;
+    const obdScan = parseObdScanStatus(body.obd_scan_status);
+    if (obdScan !== undefined) updates.obd_scan_status = obdScan;
+    const obdCodes = parseObdCodes(body.obd_codes);
+    if (obdCodes !== undefined) updates.obd_codes = obdCodes;
+    if (obdScan === "no_codes") updates.obd_codes = null;
 
     let { data: updatedInspection, error: updateError } = await supabase
       .from("inspections")
@@ -516,7 +543,7 @@ publicInspectionsRoutes.put("/continue/:token", async (req: Request, res: Respon
   try {
     const { data: current, error: findErr } = await supabase
       .from("inspections")
-      .select("id, status, started_at, vehicle_plate, type, mileage, fuel_level, road_test, electrical_harness_status, coolant_leaks_status, oil_level_status, coolant_reservoir_status, dashboard_idle_status, photos, damages")
+      .select("id, status, started_at, vehicle_plate, type, mileage, fuel_level, road_test, electrical_harness_status, coolant_leaks_status, oil_level_status, coolant_reservoir_status, dashboard_idle_status, obd_scan_status, photos, damages")
       .eq("continue_token", token)
       .maybeSingle();
 
@@ -542,6 +569,7 @@ publicInspectionsRoutes.put("/continue/:token", async (req: Request, res: Respon
         oil_level_status: updates.oil_level_status !== undefined ? updates.oil_level_status : current.oil_level_status,
         coolant_reservoir_status: updates.coolant_reservoir_status !== undefined ? updates.coolant_reservoir_status : current.coolant_reservoir_status,
         dashboard_idle_status: updates.dashboard_idle_status !== undefined ? updates.dashboard_idle_status : current.dashboard_idle_status,
+        obd_scan_status: updates.obd_scan_status !== undefined ? updates.obd_scan_status : current.obd_scan_status,
         photos,
         damages: updates.damages !== undefined ? updates.damages : (current.damages ?? body.damages),
       });

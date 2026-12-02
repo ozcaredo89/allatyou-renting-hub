@@ -1,7 +1,7 @@
 # Especificación Técnica: Sistema de Inspecciones y Auditoría
 
 **Fecha:** 01-Dic-2026  
-**Ticket:** #12, #28, #44, #46, #47, #51, #57, #97  
+**Ticket:** #12, #28, #44, #46, #47, #51, #57, #97, #99  
 **Autor:** AllAtYou Renting Hub  
 **Estado:** Implementado ✅  
 
@@ -18,7 +18,7 @@ Este módulo gestiona el ciclo de vida de la revisión física y técnica de act
 ## 2. Alcance Funcional
 
 ### 2.1 Captura en Campo (Mobile-First)
-* **Odómetro (Kilometraje):** Input ergonómico numérico (`inputMode="numeric"`) con vista previa con separador de miles y recordatorio del último kilometraje registrado en flota. Sincroniza automáticamente en `vehicle_mileage_logs` (`source = 'manual'`).
+* **Odómetro (Kilometraje):** Input ergonómico numérico (`inputMode="numeric"`) con vista previa con separador de miles y recordatorio del último kilometraje registrado en flota. Si el valor ingresado es menor al de referencia (`#99`), muestra un aviso visual en pantalla para prevenir errores de digitación. Sincroniza automáticamente en `vehicle_mileage_logs` (`source = 'manual'`).
   * **Odómetro de referencia (#51):** última lectura `manual` + suma del recorrido diario GPS (`source = 'protrack_api'`, que es un delta, no un odómetro) registrado después de ella (`src/lib/odometer.ts`, misma fórmula que `get_global_mileage_stats`). Sin lectura manual de base no se muestra km. Aplica también a la columna Odómetro de `/vehicles`.
 * **Buscador de vehículo (#46, #51):** filtra por placa (ignora espacios/guiones), conductor, marca o línea, sin distinguir tildes ni mayúsculas. Etiqueta Leasing / Reservado / Mantenimiento / Renting según `vehicles.status`.
 * **Nivel de Gasolina Visual:** Barra segmentada interactiva y botones táctiles grandes para los 5 niveles estándar (`empty`, `1/4`, `1/2`, `3/4`, `full`). Sin valor por defecto al iniciar una inspección; obligatorio al finalizar en Control (`type = 'general'`).
@@ -34,7 +34,7 @@ Este módulo gestiona el ciclo de vida de la revisión física y técnica de act
   * Se puede **pasar en cadena** (A → B → C …) con el mismo enlace, cuantas veces haga falta.
   * Cada guardado exige el nombre de quien lo hace y deja un registro en `inspection_logs`; `inspector_name` queda con el nombre del último que guardó (quien finaliza). Mientras no existan usuarios en la app es texto libre (ver backlog #29).
 * **Finalizar:** aplica las validaciones correspondientes, pasa a `status = 'completed'`, fija `completed_at` y `duration_seconds` y sincroniza el km en `vehicle_mileage_logs` (solo al finalizar). Una vez finalizada, el enlace ya no permite editar (responde 409) y muestra el acceso al reporte.
-  * **Control (`type = 'general'`) (#97):** al finalizar exige kilometraje (> 0), nivel de gasolina, prueba de ruta respondida, los 5 ítems del Chequeo Mecánico Crítico y la foto `dashboard_running` ("Tablero encendido (motor en ralentí)", reemplaza la regla de "mín. 1 foto").
+  * **Control (`type = 'general'`) (#97, #99):** al finalizar exige kilometraje (> 0), nivel de gasolina, prueba de ruta respondida, los 6 ítems del Chequeo Mecánico Crítico (incluyendo `obd_scan_status`), la foto `dashboard_running` ("Tablero encendido (testigos y km)", reemplaza la regla de "mín. 1 foto") y la foto `obd_scan` ("Pantalla del escáner") cuando `obd_scan_status ≠ 'no_codes'`.
   * **Entrega / Recepción (`type = 'entrega' | 'recepcion'`):** mantienen la regla original (mín. 1 foto y prueba de ruta respondida).
   * Los borradores (`status = 'draft'`) siguen sin exigir ninguno de estos campos.
 * **Cronómetro e inicio explícito:** al abrir `/inspections/new` el cronómetro **no arranca automáticamente**. Primero se solicita la placa del vehículo (junto con el tipo de evento y nombre del inspector) y se muestra una advertencia indicando que al presionar **Empezar Revisión** comenzará a correr el tiempo para estadísticas hasta finalizar. Durante la revisión activa existe la opción de **Pausar / Reanudar** el cronómetro (mientras está en pausa el formulario se bloquea). Al guardar avance como borrador para pasar a otra persona, el cronómetro se pausa y persiste el tiempo efectivo acumulado (`elapsed_seconds` → `duration_seconds`), de modo que quien continúa por enlace retoma desde ese acumulado.
@@ -52,7 +52,7 @@ Este módulo gestiona el ciclo de vida de la revisión física y técnica de act
 * **Verde:** < 10 días · **Amarillo:** 10–14 días · **Rojo:** ≥ 15 días o nunca revisado. Botón "Revisiones pendientes" para filtrar solo amarillos/rojos.
 * Los vehículos en rojo entran en el correo diario de alertas de flota (ver `recordatorios.md` §3).
 
-### 2.1.4 Chequeo Mecánico Crítico (#57, #97)
+### 2.1.4 Chequeo Mecánico Crítico (#57, #97, #99)
 * **Coraza del ramal eléctrico (`electrical_harness_status`):** Selector táctil de 1 toque:
   * `[ ✔ Buen estado ]` (`good`)
   * `[ ✖ Tostada / Dañada ]` (`damaged`)
@@ -62,7 +62,8 @@ Este módulo gestiona el ciclo de vida de la revisión física y técnica de act
 * **Nivel y estado del aceite (`oil_level_status`):** Selector táctil de 1 toque (`ok` = Bien, `low` = Bajo, `dirty` = Sucio o quemado).
 * **Tarro de refrigerante (`coolant_reservoir_status`):** Selector táctil de 1 toque (`ok` = Bien, `low` = Bajo, `water_rust` = Con agua u oxidado).
 * **Tablero / motor en ralentí (`dashboard_idle_status`):** Selector táctil de 1 toque (`normal` = Normal, `check_engine` = Check Engine, `rough_idle` = Tiembla en ralentí, `overheating` = Temperatura alta).
-* **Aviso visual "Revisar en taller" (#97):** Se muestra como badge/banner rojo en el resumen de éxito, mensaje de WhatsApp, vista pública (`/inspection/:id`) y listado `/inspections` (sin modificar el estado del vehículo) cuando `oil_level_status = 'dirty'`, `coolant_reservoir_status = 'water_rust'`, `dashboard_idle_status ≠ 'normal'`, `electrical_harness_status = 'damaged'` o `coolant_leaks_status = 'leak_detected'`.
+* **Escáner OBD / computadora (`obd_scan_status`, `obd_codes`) (#99):** Selector táctil de 1 toque (`no_codes` = Sin códigos, `pending_codes` = Códigos pendientes, `active_codes` = Códigos activos), campo de texto opcional `obd_codes` (visible solo si hay códigos) y foto `obd_scan` ("Pantalla del escáner", obligatoria al finalizar en Control si `obd_scan_status ≠ 'no_codes'`).
+* **Aviso visual "Revisar en taller" (#97, #99):** Se muestra como badge/banner rojo en el resumen de éxito, mensaje de WhatsApp, vista pública (`/inspection/:id`) y listado `/inspections` (sin modificar el estado del vehículo) cuando `oil_level_status = 'dirty'`, `coolant_reservoir_status = 'water_rust'`, `dashboard_idle_status ≠ 'normal'`, `obd_scan_status ≠ 'no_codes'`, `electrical_harness_status = 'damaged'` o `coolant_leaks_status = 'leak_detected'`.
 * Integrado en todo el flujo: persistencia en borradores y guardado de avance, modal de resumen de éxito, vista pública (`/inspection/:id`), administración con edición auditada (`/inspections`) y actas enviadas por WhatsApp.
 ### 2.2 Reporte Público de Inspección
 * Ruta pública de visualización (`/inspection/:id` y `/inspections/view/:id`) que permite al conductor, cliente o taller revisar el reporte, girar la silueta 3D 360° para inspeccionar cada punto de daño marcado y ver las fotos en alta resolución con visor fullscreen sin necesidad de credenciales administrativas.
@@ -103,6 +104,8 @@ Almacena el estado actual de la inspección.
 | `oil_level_status` | `text` | Nivel y estado del aceite | Nullable, `'ok'`, `'low'`, `'dirty'` |
 | `coolant_reservoir_status` | `text` | Estado del tarro de refrigerante | Nullable, `'ok'`, `'low'`, `'water_rust'` |
 | `dashboard_idle_status` | `text` | Estado del tablero / motor en ralentí | Nullable, `'normal'`, `'check_engine'`, `'rough_idle'`, `'overheating'` |
+| `obd_scan_status` | `text` | Resultado del escáner OBD (computadora) | Nullable, `'no_codes'`, `'pending_codes'`, `'active_codes'` |
+| `obd_codes` | `text` | Códigos OBD reportados (opcional) | Nullable |
 
 ### 3.2 Tabla de Auditoría: `public.inspection_logs`
 Almacena el historial de cambios para trazabilidad.
@@ -124,6 +127,7 @@ Almacena el historial de cambios para trazabilidad.
   "right": "https://pub-...r2.dev/inspections/right_17310000.jpg",
   "engine": "https://pub-...r2.dev/inspections/engine_17310000.jpg",
   "dashboard_running": "https://pub-...r2.dev/inspections/dashboard_running_17310000.jpg",
+  "obd_scan": "https://pub-...r2.dev/inspections/obd_scan_17310000.jpg",
   "interior_dash": "https://pub-...r2.dev/inspections/interior_dash_17310000.jpg",
   "interior_front": "https://pub-...r2.dev/inspections/interior_front_17310000.jpg",
   "interior_back": "https://pub-...r2.dev/inspections/interior_back_17310000.jpg",
