@@ -4,14 +4,16 @@ import { ensureBasicAuth } from "../lib/auth";
 import { compressImage } from "../utils/compressImage";
 import { formatDuration } from "../utils/formatDuration";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
-import { Camera, X, Check, Plus, Image as ImageIcon, Gauge, Fuel, Share2, CheckCircle2, RotateCcw, ArrowRight, Timer, Car, Save, Users, Play, Pause, AlertCircle, Search, Wrench, Zap, Droplets, AlertTriangle, Activity } from "lucide-react";
+import { Camera, X, Check, Plus, Image as ImageIcon, Gauge, Fuel, Share2, CheckCircle2, RotateCcw, ArrowRight, Timer, Car, Save, Users, Play, Pause, AlertCircle, Search, Wrench, Zap, Droplets, AlertTriangle, Activity, Cpu } from "lucide-react";
 import {
   OIL_LEVEL_OPTIONS,
   COOLANT_RESERVOIR_OPTIONS,
   DASHBOARD_IDLE_OPTIONS,
+  OBD_SCAN_OPTIONS,
   OIL_LEVEL_LABELS,
   COOLANT_RESERVOIR_LABELS,
   DASHBOARD_IDLE_LABELS,
+  formatObdLabel,
   needsWorkshopReview,
   getCheckBadgeClass,
   getCheckTextClass,
@@ -25,7 +27,8 @@ const PHOTO_FIELDS = [
   { key: "left", label: "Lado Izquierdo", section: "Exterior" },
   { key: "right", label: "Lado Derecho", section: "Exterior" },
   { key: "engine", label: "Motor", section: "Mecánica" },
-  { key: "dashboard_running", label: "Tablero encendido (motor en ralentí)", section: "Mecánica" },
+  { key: "dashboard_running", label: "Tablero encendido (testigos y km)", section: "Mecánica" },
+  { key: "obd_scan", label: "Pantalla del escáner", section: "Mecánica" },
   { key: "interior_dash", label: "Tablero / Consola", section: "Interior" },
   { key: "interior_front", label: "Sillas Delanteras", section: "Interior" },
   { key: "interior_back", label: "Sillas Traseras", section: "Interior" },
@@ -85,6 +88,8 @@ interface CreatedInspectionResult {
   oil_level_status?: string | null;
   coolant_reservoir_status?: string | null;
   dashboard_idle_status?: string | null;
+  obd_scan_status?: string | null;
+  obd_codes?: string | null;
   duration_seconds?: number | null;
   started_at?: string | null;
   continue_token?: string | null;
@@ -119,6 +124,8 @@ const emptyForm = () => ({
   oil_level_status: null as string | null,
   coolant_reservoir_status: null as string | null,
   dashboard_idle_status: null as string | null,
+  obd_scan_status: null as string | null,
+  obd_codes: "",
 });
 
 export default function NewInspection() {
@@ -212,6 +219,8 @@ export default function NewInspection() {
           oil_level_status: d.oil_level_status ?? null,
           coolant_reservoir_status: d.coolant_reservoir_status ?? null,
           dashboard_idle_status: d.dashboard_idle_status ?? null,
+          obd_scan_status: d.obd_scan_status ?? null,
+          obd_codes: d.obd_codes || "",
         });
         if (d.started_at) setStartedAt(new Date(d.started_at));
         const initialAccum =
@@ -469,6 +478,8 @@ export default function NewInspection() {
       oil_level_status: form.oil_level_status,
       coolant_reservoir_status: form.coolant_reservoir_status,
       dashboard_idle_status: form.dashboard_idle_status,
+      obd_scan_status: form.obd_scan_status,
+      obd_codes: form.obd_scan_status && form.obd_scan_status !== "no_codes" ? (form.obd_codes.trim() || null) : null,
       started_at: startedAt.toISOString(),
       elapsed_seconds: currentElapsed,
     };
@@ -532,8 +543,14 @@ export default function NewInspection() {
       if (!form.dashboard_idle_status) {
         return alert("Marca el estado del tablero / ralentí");
       }
+      if (!form.obd_scan_status) {
+        return alert("Marca el resultado del escáner OBD (computadora)");
+      }
       if (!form.photos.dashboard_running) {
-        return alert("Debes tomar la foto del tablero encendido (motor en ralentí)");
+        return alert("Debes tomar la foto del tablero encendido (testigos y km)");
+      }
+      if (form.obd_scan_status !== "no_codes" && !form.photos.obd_scan) {
+        return alert("Debes tomar la foto de la pantalla del escáner OBD");
       }
     } else {
       const hasAnyEvidencePhoto =
@@ -643,6 +660,9 @@ export default function NewInspection() {
         : "") +
       (createdInspection.dashboard_idle_status
         ? `📟 *Tablero / Ralentí:* ${DASHBOARD_IDLE_LABELS[createdInspection.dashboard_idle_status] || createdInspection.dashboard_idle_status}\n`
+        : "") +
+      (createdInspection.obd_scan_status
+        ? `💻 *Escáner OBD:* ${formatObdLabel(createdInspection.obd_scan_status, createdInspection.obd_codes)}\n`
         : "") +
       (dmgCount > 0 ? `⚠️ *Daños / Detalles marcados en 3D:* ${dmgCount}\n` : "") +
       (createdInspection.duration_seconds
@@ -1156,6 +1176,14 @@ export default function NewInspection() {
                     KM
                   </span>
                 </div>
+                {form.mileage && referenceMileage != null && Number(form.mileage) < referenceMileage && (
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+                    <span>
+                      El kilometraje ingresado ({Number(form.mileage).toLocaleString("es-CO")} km) es menor al de referencia ({Number(referenceMileage).toLocaleString("es-CO")} km). Verifica si falta un dígito.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* 4. NIVEL DE GASOLINA / COMBUSTIBLE (VISUAL) */}
@@ -1466,6 +1494,59 @@ export default function NewInspection() {
                     })}
                   </div>
                 </div>
+
+                {/* 6. Escáner OBD (computadora) */}
+                <div className="space-y-2 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5 text-violet-600" />
+                      Escáner OBD (computadora)
+                    </label>
+                    {form.obd_scan_status && (
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${getCheckBadgeClass(form.obd_scan_status)}`}>
+                        {formatObdLabel(form.obd_scan_status, form.obd_codes)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {OBD_SCAN_OPTIONS.map((opt) => {
+                      const active = form.obd_scan_status === opt.value;
+                      const activeCls =
+                        opt.tone === "good"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                          : "bg-rose-600 text-white border-rose-600 shadow-sm";
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              obd_scan_status: opt.value,
+                              obd_codes: opt.value === "no_codes" ? "" : form.obd_codes,
+                            })
+                          }
+                          className={`py-3 px-2 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center text-center ${
+                            active ? activeCls : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {form.obd_scan_status && form.obd_scan_status !== "no_codes" && (
+                    <div className="pt-1">
+                      <input
+                        type="text"
+                        placeholder='Códigos detectados (opcional, ej. "P0301, P0171")'
+                        value={form.obd_codes}
+                        onChange={(e) => setForm({ ...form, obd_codes: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-rose-200 bg-white text-xs font-bold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:ring-2 focus:ring-rose-400 outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* 4.2 SILUETA 3D 360° INTERACTIVA DE DAÑOS */}
@@ -1504,7 +1585,11 @@ export default function NewInspection() {
                         <div key={field.key} className="relative">
                           <label className="block text-[11px] font-bold text-slate-600 mb-1 truncate">
                             {field.label}
-                            {form.type === "general" && field.key === "dashboard_running" && (
+                            {form.type === "general" &&
+                              (field.key === "dashboard_running" ||
+                                (field.key === "obd_scan" &&
+                                  form.obd_scan_status &&
+                                  form.obd_scan_status !== "no_codes")) && (
                               <span className="ml-1 text-[9px] font-black text-rose-600 uppercase">
                                 * Obligatoria
                               </span>
@@ -1838,6 +1923,14 @@ export default function NewInspection() {
                   <span className="text-slate-400 font-bold">Tablero / Ralentí:</span>
                   <span className={`font-bold ${getCheckTextClass(createdInspection.dashboard_idle_status)}`}>
                     {DASHBOARD_IDLE_LABELS[createdInspection.dashboard_idle_status] || createdInspection.dashboard_idle_status}
+                  </span>
+                </div>
+              )}
+              {createdInspection.obd_scan_status && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400 font-bold">Escáner OBD:</span>
+                  <span className={`font-bold text-right ${getCheckTextClass(createdInspection.obd_scan_status)}`}>
+                    {formatObdLabel(createdInspection.obd_scan_status, createdInspection.obd_codes)}
                   </span>
                 </div>
               )}

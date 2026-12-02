@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ensureBasicAuth, clearBasicAuth } from "../lib/auth";
-import { Eye, X, User, FileText, Truck, Edit, Save, History, Trash2, Gauge, Fuel, Share2, Timer, Car, AlertTriangle, PlayCircle, Rotate3d, Zap, Droplets, Wrench, Activity } from "lucide-react";
+import { Eye, X, User, FileText, Truck, Edit, Save, History, Trash2, Gauge, Fuel, Share2, Timer, Car, AlertTriangle, PlayCircle, Rotate3d, Zap, Droplets, Wrench, Activity, Cpu } from "lucide-react";
 import { ImageViewer } from "../components/ImageViewer";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
 import { formatDuration } from "../utils/formatDuration";
@@ -8,9 +8,11 @@ import {
     OIL_LEVEL_OPTIONS,
     COOLANT_RESERVOIR_OPTIONS,
     DASHBOARD_IDLE_OPTIONS,
+    OBD_SCAN_OPTIONS,
     OIL_LEVEL_LABELS,
     COOLANT_RESERVOIR_LABELS,
     DASHBOARD_IDLE_LABELS,
+    formatObdLabel,
     needsWorkshopReview,
     getCheckBadgeClass,
 } from "../utils/inspectionHelpers";
@@ -23,7 +25,8 @@ const PHOTO_LABELS: Record<string, string> = {
     left: "Lado Izquierdo",
     right: "Lado Derecho",
     engine: "Motor",
-    dashboard_running: "Tablero encendido (motor en ralentí)",
+    dashboard_running: "Tablero encendido (testigos y km)",
+    obd_scan: "Pantalla del escáner",
     interior_dash: "Tablero",
     interior_front: "Sillas Delanteras",
     interior_back: "Sillas Traseras",
@@ -72,6 +75,8 @@ type Inspection = {
     oil_level_status?: "ok" | "low" | "dirty" | null;
     coolant_reservoir_status?: "ok" | "low" | "water_rust" | null;
     dashboard_idle_status?: "normal" | "check_engine" | "rough_idle" | "overheating" | null;
+    obd_scan_status?: "no_codes" | "pending_codes" | "active_codes" | null;
+    obd_codes?: string | null;
 };
 
 const continueUrlOf = (insp: Inspection) =>
@@ -217,9 +222,10 @@ export default function AdminInspections() {
         const oilText = insp.oil_level_status ? (OIL_LEVEL_LABELS[insp.oil_level_status] || insp.oil_level_status) : null;
         const reservoirText = insp.coolant_reservoir_status ? (COOLANT_RESERVOIR_LABELS[insp.coolant_reservoir_status] || insp.coolant_reservoir_status) : null;
         const idleText = insp.dashboard_idle_status ? (DASHBOARD_IDLE_LABELS[insp.dashboard_idle_status] || insp.dashboard_idle_status) : null;
+        const obdText = insp.obd_scan_status ? formatObdLabel(insp.obd_scan_status, insp.obd_codes) : null;
         const workshopAlert = needsWorkshopReview(insp);
 
-        const text = `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n${workshopAlert ? `🚨 *AVISO: REVISAR EN TALLER*\n` : ""}🚗 *Vehículo:* ${insp.vehicle_plate}\n📅 *Fecha:* ${formatDate(insp.created_at)}\n🔍 *Tipo:* ${typeLabel}\n👤 *Inspector:* ${insp.inspector_name || "N/A"}\n🛣️ *Kilometraje:* ${kmText}\n⛽ *Combustible:* ${fuelText}\n🚦 *Prueba de ruta:* ${insp.road_test ? "Sí" : insp.road_test === false ? "No" : "No registrado"}\n${harnessText ? `⚡ *Ramal eléctrico:* ${harnessText}\n` : ""}${coolantText ? `💧 *Fugas de refrigerante:* ${coolantText}\n` : ""}${oilText ? `🛢️ *Aceite:* ${oilText}\n` : ""}${reservoirText ? `🧪 *Tarro refrigerante:* ${reservoirText}\n` : ""}${idleText ? `📟 *Tablero / Ralentí:* ${idleText}\n` : ""}${dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : ""}${insp.duration_seconds ? `⏱️ *Duración de la revisión:* ${formatDuration(insp.duration_seconds)}\n` : ""}\n📸 *Ver reporte y fotos:* ${viewUrl}`;
+        const text = `📋 *ACTA DE INSPECCIÓN VEHICULAR*\n${workshopAlert ? `🚨 *AVISO: REVISAR EN TALLER*\n` : ""}🚗 *Vehículo:* ${insp.vehicle_plate}\n📅 *Fecha:* ${formatDate(insp.created_at)}\n🔍 *Tipo:* ${typeLabel}\n👤 *Inspector:* ${insp.inspector_name || "N/A"}\n🛣️ *Kilometraje:* ${kmText}\n⛽ *Combustible:* ${fuelText}\n🚦 *Prueba de ruta:* ${insp.road_test ? "Sí" : insp.road_test === false ? "No" : "No registrado"}\n${harnessText ? `⚡ *Ramal eléctrico:* ${harnessText}\n` : ""}${coolantText ? `💧 *Fugas de refrigerante:* ${coolantText}\n` : ""}${oilText ? `🛢️ *Aceite:* ${oilText}\n` : ""}${reservoirText ? `🧪 *Tarro refrigerante:* ${reservoirText}\n` : ""}${idleText ? `📟 *Tablero / Ralentí:* ${idleText}\n` : ""}${obdText ? `💻 *Escáner OBD:* ${obdText}\n` : ""}${dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : ""}${insp.duration_seconds ? `⏱️ *Duración de la revisión:* ${formatDuration(insp.duration_seconds)}\n` : ""}\n📸 *Ver reporte y fotos:* ${viewUrl}`;
 
         const cleanPhone = (insp.driver?.phone || "").replace(/\D/g, "");
         const waUrl = cleanPhone
@@ -575,6 +581,7 @@ export default function AdminInspections() {
                                 selected.oil_level_status ||
                                 selected.coolant_reservoir_status ||
                                 selected.dashboard_idle_status ||
+                                selected.obd_scan_status ||
                                 isEditing) && (
                                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -694,6 +701,46 @@ export default function AdminInspections() {
                                                 <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.dashboard_idle_status)}`}>
                                                     {selected.dashboard_idle_status ? (DASHBOARD_IDLE_LABELS[selected.dashboard_idle_status] || selected.dashboard_idle_status) : 'No registrado'}
                                                 </span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-col gap-2 p-3 rounded-lg bg-slate-50 border border-slate-100 sm:col-span-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-slate-600 font-medium flex items-center gap-1.5 text-xs">
+                                                    <Cpu className="w-4 h-4 text-violet-600" /> Escáner OBD (computadora):
+                                                </span>
+                                                {isEditing ? (
+                                                    <select
+                                                        value={editForm.obd_scan_status || ""}
+                                                        onChange={e => {
+                                                            const next = (e.target.value as "no_codes" | "pending_codes" | "active_codes") || null;
+                                                            setEditForm({
+                                                                ...editForm,
+                                                                obd_scan_status: next,
+                                                                obd_codes: next === "no_codes" || !next ? null : editForm.obd_codes,
+                                                            });
+                                                        }}
+                                                        className="p-1 text-xs border border-slate-300 rounded font-bold bg-white"
+                                                    >
+                                                        <option value="">-- Sin registrar --</option>
+                                                        {OBD_SCAN_OPTIONS.map(o => (
+                                                            <option key={o.value} value={o.value}>{o.badge}</option>
+                                                        ))}
+                                                    </select>
+                                                ) : (
+                                                    <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(selected.obd_scan_status)}`}>
+                                                        {formatObdLabel(selected.obd_scan_status, selected.obd_codes)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {isEditing && editForm.obd_scan_status && editForm.obd_scan_status !== "no_codes" && (
+                                                <input
+                                                    type="text"
+                                                    placeholder='Códigos OBD (ej. "P0301, P0171")'
+                                                    value={editForm.obd_codes || ""}
+                                                    onChange={e => setEditForm({ ...editForm, obd_codes: e.target.value })}
+                                                    className="w-full p-1.5 text-xs border border-slate-300 rounded font-bold bg-white"
+                                                />
                                             )}
                                         </div>
                                     </div>

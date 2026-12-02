@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Gauge, Fuel, Calendar, User, FileText, CheckCircle, Share2, ShieldCheck, Car, Timer, AlertTriangle, Users, Zap, Droplets, Wrench, Activity } from "lucide-react";
+import { Gauge, Fuel, Calendar, User, FileText, CheckCircle, Share2, ShieldCheck, Car, Timer, AlertTriangle, Users, Zap, Droplets, Wrench, Activity, Cpu } from "lucide-react";
 import { ImageViewer } from "../components/ImageViewer";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
 import { formatDuration } from "../utils/formatDuration";
@@ -8,6 +8,7 @@ import {
   OIL_LEVEL_LABELS,
   COOLANT_RESERVOIR_LABELS,
   DASHBOARD_IDLE_LABELS,
+  formatObdLabel,
   needsWorkshopReview,
   getCheckBadgeClass,
 } from "../utils/inspectionHelpers";
@@ -20,7 +21,8 @@ const PHOTO_LABELS: Record<string, string> = {
   left: "Lado Izquierdo",
   right: "Lado Derecho",
   engine: "Motor",
-  dashboard_running: "Tablero encendido (motor en ralentí)",
+  dashboard_running: "Tablero encendido (testigos y km)",
+  obd_scan: "Pantalla del escáner",
   interior_dash: "Tablero / Consola",
   interior_front: "Sillas Delanteras",
   interior_back: "Sillas Traseras",
@@ -58,6 +60,8 @@ interface PublicInspectionData {
   oil_level_status?: string | null;
   coolant_reservoir_status?: string | null;
   dashboard_idle_status?: string | null;
+  obd_scan_status?: string | null;
+  obd_codes?: string | null;
   participants?: string[];
 }
 
@@ -128,6 +132,9 @@ export default function PublicInspectionView() {
         : "") +
       (inspection.dashboard_idle_status
         ? `📟 *Tablero / Ralentí:* ${DASHBOARD_IDLE_LABELS[inspection.dashboard_idle_status] || inspection.dashboard_idle_status}\n`
+        : "") +
+      (inspection.obd_scan_status
+        ? `💻 *Escáner OBD:* ${formatObdLabel(inspection.obd_scan_status, inspection.obd_codes)}\n`
         : "") +
       (dmgCount > 0 ? `⚠️ *Daños marcados en 3D:* ${dmgCount}\n` : "") +
       `\n📸 *Ver reporte y fotos:* ${currentUrl}`;
@@ -268,7 +275,8 @@ export default function PublicInspectionView() {
           inspection.coolant_leaks_status ||
           inspection.oil_level_status ||
           inspection.coolant_reservoir_status ||
-          inspection.dashboard_idle_status) && (
+          inspection.dashboard_idle_status ||
+          inspection.obd_scan_status) && (
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
             <p className="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5">
               <Wrench className="w-4 h-4 text-emerald-600" /> Chequeo Mecánico Crítico
@@ -321,6 +329,16 @@ export default function PublicInspectionView() {
                   </span>
                   <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.dashboard_idle_status)}`}>
                     {DASHBOARD_IDLE_LABELS[inspection.dashboard_idle_status] || inspection.dashboard_idle_status}
+                  </span>
+                </div>
+              )}
+              {inspection.obd_scan_status && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 sm:col-span-2 gap-2">
+                  <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                    <Cpu className="w-4 h-4 text-violet-600" /> Escáner OBD (computadora):
+                  </span>
+                  <span className={`font-black text-xs px-2.5 py-1 rounded-lg ${getCheckBadgeClass(inspection.obd_scan_status)}`}>
+                    {formatObdLabel(inspection.obd_scan_status, inspection.obd_codes)}
                   </span>
                 </div>
               )}
