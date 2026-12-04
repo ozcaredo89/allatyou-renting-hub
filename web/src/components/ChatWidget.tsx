@@ -54,7 +54,7 @@ export function ChatWidget() {
       if (res.ok && data.response) {
         setMessages(prev => [...prev, { role: "model", text: data.response }]);
       } else {
-        setMessages(prev => [...prev, { role: "model", text: "Uy, lo siento, tuve un problema técnico. ¿Podemos intentarlo de nuevo?" }]);
+        setMessages(prev => [...prev, { role: "model", text: data.error || "Uy, lo siento, tuve un problema técnico. ¿Podemos intentarlo de nuevo?" }]);
       }
     } catch (err) {
       setMessages(prev => [...prev, { role: "model", text: "Parece que no tengo conexión en este momento. Intenta más tarde." }]);
@@ -144,9 +144,9 @@ export function ChatWidget() {
           {/* Messages Area */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#0b1220]/50 scrollbar-thin scrollbar-thumb-white/10">
             {messages.length === 0 && (
-              <div className="text-center text-xs text-slate-500 mt-4">
-                <p className="mb-2 font-bold text-slate-300">¡Hola! Soy Daniela 👋</p>
-                <p>¿En qué te puedo ayudar hoy? ¿Buscas alquilar, administrar o invertir?</p>
+              <div className="text-center text-xs text-slate-400 mt-4 space-y-1.5">
+                <p className="font-bold text-slate-200">¡Hola! Soy Daniela 👋</p>
+                <p>Estoy habilitada únicamente para responder consultas sobre AllAtYou y nuestros servicios (alquiler, administración de flota, fondeo/Vaki, app de talleres y asistencias).</p>
               </div>
             )}
             
@@ -181,7 +181,8 @@ export function ChatWidget() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Escribe tu mensaje..."
+                maxLength={800}
+                placeholder="Escribe tu consulta sobre AllAtYou..."
                 className="flex-1 rounded-xl bg-[#0b1220] border border-white/10 py-3 pl-4 pr-12 text-sm text-white placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 transition-all"
                 disabled={isLoading}
               />
