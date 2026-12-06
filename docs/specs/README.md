@@ -18,6 +18,7 @@ Fuente de verdad de las **reglas de negocio** de cada módulo. Las leen tanto pe
 | Cobranza (CRM) | [cobranza-collections.md](cobranza-collections.md) | módulo de cobranza |
 | Inspecciones | [inspecciones.md](inspecciones.md), [inspecciones-dashboard.md](inspecciones-dashboard.md) | `routes/inspections.ts` |
 | Marketplace / captación única de vehículos | [marketplace.md](marketplace.md) | `routes/marketplace.ts`, `routes/vehicleApplications.ts`, `RentCatalog.tsx`, `AdminRecruitment.tsx` |
+| Asistencia vehicular (planes B2C) | [asistencias.md](asistencias.md) | `Assistance.tsx`, `AssistanceCheckout.tsx`, `routes/assistanceOrders.ts` |
 | Landing | [landing.md](landing.md) | sitio público, `Landing.tsx`, `VehicleApplicationForm.tsx` |
 | Arquitectura | [arquitectura.md](arquitectura.md) | visión general de repos y tecnologías |
 | Usuarios y autenticación | [usuarios-auth.md](usuarios-auth.md) | `lib/adminAuth.ts`, `middleware/basicAuth.ts`, `routes/auth.ts`, `web/src/lib/auth.ts`, `Login.tsx` |
