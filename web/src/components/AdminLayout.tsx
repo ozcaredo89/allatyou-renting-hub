@@ -317,6 +317,7 @@ export default function AdminLayout() {
             <NavItem to="/recruitment" icon="👥" label="Reclutamiento" />
             <NavItem to="/advances" icon="💸" label="Anticipos" />
             <NavItem to="/collections" icon="📲" label="Gestión Cobros" />
+            <NavItem to="/assistance-orders" icon="🛟" label="Pagos Asistencias" />
             <NavItem to="/recruitment?tab=vehicles" icon="🏪" label="Vehículos postulados" />
             <NavItem to="/trips" icon="🚕" label="Rutas" />
 

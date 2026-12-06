@@ -37,6 +37,7 @@ import MileageEvidence from "./pages/MileageEvidence";
 import AdminTrips from "./pages/AdminTrips";
 import AdminAudits from "./pages/AdminAudits";
 import AdminOracle from "./pages/AdminOracle";
+import AdminAssistanceOrders from "./pages/AdminAssistanceOrders";
 
 // Rutas Públicas de Cliente / Subasta
 import BidTrip from "./pages/BidTrip";
@@ -122,6 +123,7 @@ export default function App() {
               <Route path="/marketplace" element={<Navigate to="/recruitment?tab=vehicles" replace />} />
               <Route path="/trips" element={<AdminTrips />} />
               <Route path="/audits" element={<AdminAudits />} />
+              <Route path="/assistance-orders" element={<AdminAssistanceOrders />} />
 
               {/* INTELIGENCIA COMERCIAL (DAAS) */}
               <Route path="/oracle" element={<AdminOracle />} />

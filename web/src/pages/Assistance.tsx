@@ -15,6 +15,8 @@ import {
   Handshake,
   ChevronDown
 } from "lucide-react";
+import AssistanceCheckout from "../components/AssistanceCheckout";
+import { CHECKOUT_PLAN_IDS, type CheckoutPlanId } from "../constants/assistanceCheckout";
 
 const WA_BASE = "https://wa.me/573238035356?text=";
 
@@ -110,10 +112,12 @@ const PLANS: Plan[] = [
 ];
 
 export default function Assistance() {
+  const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlanId | null>(null);
   const whatsappLink = "https://wa.me/573238035356?text=Hola,%20me%20interesa%20el%20Plan%20de%20Asistencia%20Vehicular%20AllAtYou.";
 
   return (
     <div className="bg-white min-h-screen font-sans text-slate-900">
+      {checkoutPlan && <AssistanceCheckout planId={checkoutPlan} onClose={() => setCheckoutPlan(null)} />}
 
       {/* 1. HERO SECTION */}
       <section className="relative bg-slate-900 text-white py-20 px-6 overflow-hidden">
@@ -169,9 +173,9 @@ export default function Assistance() {
 
           {/* Planes Personales B2C — VIP en el centro */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <PricingCard plan={PLANS[1]} />{/* Básico */}
-            <PricingCard plan={PLANS[0]} />{/* VIP — centro */}
-            <PricingCard plan={PLANS[2]} />{/* SOS */}
+            <PricingCard plan={PLANS[1]} onBuy={setCheckoutPlan} />{/* Básico */}
+            <PricingCard plan={PLANS[0]} onBuy={setCheckoutPlan} />{/* VIP — centro */}
+            <PricingCard plan={PLANS[2]} onBuy={setCheckoutPlan} />{/* SOS */}
           </div>
 
           {/* Planes Empresariales B2B */}
@@ -280,6 +284,14 @@ export default function Assistance() {
               answer="Para nada. Nuestros planes mensuales no tienen ataduras; puedes cancelar o pausar tu suscripción en cualquier momento."
             />
             <FaqItem
+              question="¿Cómo pago?"
+              answer="Eliges tu plan, envías el valor por Nequi o llave Bre-B desde tu app y subes la captura del comprobante. Te llega un correo de confirmación en cuanto lo verificamos."
+            />
+            <FaqItem
+              question="¿Puedo regalar un plan?"
+              answer="Sí. Al contratar marca 'Es un regalo' y escribe el nombre y celular de quien lo recibe. Le avisamos que ya está protegido."
+            />
+            <FaqItem
               question="¿El plan cubre el costo de los repuestos?"
               answer="No. Los planes cubren toda la gestión, coordinación y diagnósticos. Los repuestos y mano de obra de asistencia los asume el cliente, pero usamos nuestra red de aliados para conseguirlos a precio justo y sin sobrecostos."
             />
@@ -305,7 +317,13 @@ function ServiceCard({ icon, title, desc }: { icon: React.ReactNode, title: stri
   );
 }
 
-function PricingCard({ plan }: { plan: Plan }) {
+function PricingCard({ plan, onBuy }: { plan: Plan; onBuy?: (id: CheckoutPlanId) => void }) {
+  const canBuy = !!onBuy && (CHECKOUT_PLAN_IDS as readonly string[]).includes(plan.id);
+  const buy = (e: React.MouseEvent) => {
+    if (!canBuy) return;
+    e.preventDefault();
+    onBuy!(plan.id as CheckoutPlanId);
+  };
   const waLink = `${WA_BASE}${encodeURIComponent(`Hola, me interesa el ${plan.name} de AllAtYou.`)}`;
 
   if (plan.highlight) {
@@ -337,6 +355,7 @@ function PricingCard({ plan }: { plan: Plan }) {
         </ul>
         <a
           href={waLink}
+          onClick={buy}
           target="_blank"
           rel="noreferrer"
           className="block w-full text-center py-3.5 rounded-xl bg-emerald-400 text-slate-900 font-bold hover:bg-emerald-300 transition-all shadow-lg shadow-emerald-900/40"
@@ -375,6 +394,7 @@ function PricingCard({ plan }: { plan: Plan }) {
       </ul>
       <a
         href={waLink}
+        onClick={buy}
         target="_blank"
         rel="noreferrer"
         className="block w-full text-center py-3.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-700 transition-all"

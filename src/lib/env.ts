@@ -19,6 +19,12 @@ export const ENV_VARS: EnvVar[] = [
   { name: "ADMIN_SIGNUP_NOTIFY_EMAIL", required: false, description: "Correo que recibe el aviso de usuarios nuevos" },
   { name: "ADMIN_WEB_URL", required: false, description: "URL del panel para enlaces de recuperación (default https://web.allatyou.com)" },
 
+  // Asistencias (pago Nequi / Bre-B, #103)
+  { name: "ASSISTANCE_NEQUI_NUMBER", required: false, description: "Número Nequi para cobrar planes de asistencia (default 3113738912)" },
+  { name: "ASSISTANCE_BREB_KEY", required: false, description: "Llave Bre-B (Bancolombia) para planes de asistencia; sin ella solo se muestra Nequi" },
+  { name: "ASSISTANCE_ACCOUNT_HOLDER", required: false, description: "Titular que ve el cliente al pagar (default AllAtYou)" },
+  { name: "ASSISTANCE_ADMIN_EMAIL", required: false, description: "Correo que recibe los pagos de asistencia por revisar (default ADMIN_SIGNUP_NOTIFY_EMAIL)" },
+
   // Almacenamiento (Cloudflare R2)
   { name: "R2_ENDPOINT", required: true, description: "Endpoint S3 de R2" },
   { name: "R2_ACCESS_KEY_ID", required: true, description: "Access key de R2" },
