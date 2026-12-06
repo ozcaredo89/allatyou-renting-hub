@@ -20,6 +20,8 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
+import AssistanceCheckout from "../components/AssistanceCheckout";
+import { CHECKOUT_PLAN_IDS, type CheckoutPlanId } from "../constants/assistanceCheckout";
 
 const WA_BASE = "https://wa.me/573238035356?text=";
 const WA_GENERAL_LINK = `${WA_BASE}${encodeURIComponent(
@@ -165,7 +167,7 @@ interface AssistanceProps {
   onBuy?: (planId: string) => void;
 }
 
-/** Handler centralizado de contratación (por ahora abre WhatsApp; luego se conecta a pasarela). */
+/** Fallback por WhatsApp para planes sin pago en línea (Flotas, Socio). */
 function defaultBuyHandler(planId: string) {
   const plan = PLANS.find((p) => p.id === planId);
   const planLabel = plan ? plan.name : planId;
@@ -184,7 +186,14 @@ function getChristmasCountdown() {
 }
 
 export default function Assistance({ onBuy }: AssistanceProps) {
-  const handleBuy = onBuy ?? defaultBuyHandler;
+  const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlanId | null>(null);
+  // Handler centralizado: SOS/Básico/VIP abren la pasarela (#103); el resto va a WhatsApp.
+  const handleBuy =
+    onBuy ??
+    ((planId: string) => {
+      if ((CHECKOUT_PLAN_IDS as readonly string[]).includes(planId)) setCheckoutPlan(planId as CheckoutPlanId);
+      else defaultBuyHandler(planId);
+    });
   const [countdown, setCountdown] = useState(getChristmasCountdown);
   const [showStickyCta, setShowStickyCta] = useState(false);
 
@@ -206,6 +215,7 @@ export default function Assistance({ onBuy }: AssistanceProps) {
 
   return (
     <div className="bg-white min-h-screen font-sans text-slate-900 pb-24 md:pb-0">
+      {checkoutPlan && <AssistanceCheckout planId={checkoutPlan} onClose={() => setCheckoutPlan(null)} />}
       {/* 1. HERO NAVIDEÑO */}
       <section className="relative bg-slate-950 text-white py-14 sm:py-20 px-5 sm:px-6 overflow-hidden">
         {/* Destellos dorados y rojos sutiles en CSS puro */}
@@ -576,11 +586,11 @@ export default function Assistance({ onBuy }: AssistanceProps) {
             />
             <FaqItem
               question="¿Puedo regalar un plan?"
-              answer="Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Solo nos das los datos del vehículo al activar y nosotros les enviamos su bienvenida."
+              answer="Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida."
             />
             <FaqItem
               question="¿Cómo pago?"
-              answer="Pagas en menos de 1 minuto por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia, sin necesidad de tarjeta de crédito."
+              answer="Tocas “Contratar ahora”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos."
             />
             <FaqItem
               question="¿Desde cuándo quedo cubierto?"

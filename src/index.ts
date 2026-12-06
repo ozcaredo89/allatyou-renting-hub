@@ -51,6 +51,7 @@ import fleetMapRoutes from "./routes/fleetMap";
 
 // --- MÓDULO LEASING / RENT-TO-OWN ---
 import leasingRoutes from "./routes/leasing";
+import assistanceOrdersRoutes, { publicAssistanceOrdersRoutes } from "./routes/assistanceOrders";
 
 // --- MÓDULO DAEMON PROTRACK KILÓMETROS ---
 import { syncProtrackMileage } from "./oraculo/mileage-daemon";
@@ -137,6 +138,7 @@ app.use("/driver-applications", driverApplicationsRoutes);
 app.use("/vehicle-applications", vehicleApplicationsRoutes);
 app.use("/public/inspections", publicInspectionsRoutes);
 app.use("/public/mileage-evidence", publicMileageEvidenceRoutes);
+app.use("/public/assistance-orders", publicAssistanceOrdersRoutes);
 
 /** Rutas protegidas con Basic Auth (monta el middleware en la misma línea) */
 app.use("/companies", basicAuth, companiesRoutes);
@@ -157,6 +159,7 @@ app.use("/audits", basicAuth, auditsRoutes);
 app.use("/oracle", basicAuth, oracleRoutes);
 app.use("/fleet-map", basicAuth, fleetMapRoutes);
 app.use("/expenses", basicAuth, expenses);
+app.use("/assistance-orders", basicAuth, assistanceOrdersRoutes);
 
 const PORT = process.env.PORT || 3000;
 // Issue #55: no escuchar (y por tanto fallar el healthcheck de Railway) si faltan migraciones.
