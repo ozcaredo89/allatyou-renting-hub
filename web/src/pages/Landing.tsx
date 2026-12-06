@@ -4,6 +4,8 @@ import { Instagram, Facebook, ArrowRight, Key, Tag, Sparkles } from "lucide-reac
 import Logo from "../components/Logo";
 import { TrustSection } from "../components/TrustSection";
 import { FaqSection } from "../components/MarketingSections";
+import { LANDING_FAQS } from "../constants/landingFaqs";
+import { ORGANIZATION_LD, SITE_URL, faqPageLd, useSeo } from "../lib/seo";
 
 import { TabIncome } from "./landing_views/TabIncome";
 import { TabBusiness } from "./landing_views/TabBusiness";
@@ -12,11 +14,41 @@ import { ChatWidget } from "../components/ChatWidget";
 
 const WHATSAPP_URL = "https://wa.me/573113738912?text=Hola%20AllAtYou%2C%20vengo%20de%20la%20web%20y%20quiero%20m%C3%A1s%20info.";
 
+/** Datos estructurados schema.org de la landing (#109). */
+const LANDING_LD = [
+  ORGANIZATION_LD,
+  {
+    "@type": "WebSite",
+    "@id": `${SITE_URL}/#website`,
+    name: "AllAtYou",
+    url: SITE_URL,
+    inLanguage: "es-CO",
+    publisher: { "@id": ORGANIZATION_LD["@id"] },
+  },
+  {
+    "@type": "ItemList",
+    name: "Servicios AllAtYou",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Asistencia vehicular 24/7", url: `${SITE_URL}/assistance` },
+      { "@type": "ListItem", position: 2, name: "Carros en renta y venta", url: `${SITE_URL}/rent` },
+      { "@type": "ListItem", position: 3, name: "Publica tu carro y genera ingresos", url: `${SITE_URL}/rent-your-car` },
+    ],
+  },
+  faqPageLd(LANDING_FAQS.map((f) => ({ question: f.q, answer: f.a }))),
+];
+
 type TabId = "ingresos" | "negocios" | "servicios";
 
 export default function Landing() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [referralCode, setReferralCode] = useState<string | null>(null);
+  useSeo({
+    title: "AllAtYou | Renta de carros, administración de flota y asistencia vehicular en Cali",
+    description:
+      "Pon tu carro a producir con conductores verificados, renta o compra un carro listo para trabajar y protégelo con asistencia vehicular 24/7 en Cali y el Valle del Cauca.",
+    path: "/",
+    jsonLd: LANDING_LD,
+  });
 
   // Determinar la pestaña activa
   const activeTabFromUrl = searchParams.get("tab") as TabId | null;
