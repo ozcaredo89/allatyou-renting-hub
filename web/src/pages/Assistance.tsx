@@ -586,11 +586,11 @@ export default function Assistance({ onBuy }: AssistanceProps) {
             />
             <FaqItem
               question="¿Puedo regalar un plan?"
-              answer="Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca "Es un regalo de Navidad" y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida."
+              answer="Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida."
             />
             <FaqItem
               question="¿Cómo pago?"
-              answer="Tocas "Contratar ahora", envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos."
+              answer="Tocas “Contratar ahora”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos."
             />
             <FaqItem
               question="¿Desde cuándo quedo cubierto?"
