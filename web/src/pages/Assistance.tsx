@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import AssistanceCheckout from "../components/AssistanceCheckout";
 import { CHECKOUT_PLAN_IDS, type CheckoutPlanId } from "../constants/assistanceCheckout";
+import { ORGANIZATION_LD, SITE_URL, faqPageLd, useSeo, type FaqEntry } from "../lib/seo";
 
 const WA_BASE = "https://wa.me/573238035356?text=";
 const WA_GENERAL_LINK = `${WA_BASE}${encodeURIComponent(
@@ -127,6 +128,87 @@ const PLANS: Plan[] = [
   },
 ];
 
+const FAQS: FaqEntry[] = [
+  {
+    question: "¿La asistencia funciona de madrugada?",
+    answer: "Sí. Nuestra asistencia para emergencias en carretera opera 24/7 para que nunca te quedes tirado, sin importar la hora.",
+  },
+  {
+    question: "¿Los planes tienen cláusula de permanencia?",
+    answer: "Para nada. Nuestros planes mensuales no tienen ataduras; puedes cancelar o pausar tu suscripción en cualquier momento.",
+  },
+  {
+    question: "¿El plan cubre el costo de los repuestos?",
+    answer: "No. Los planes cubren toda la gestión, coordinación y diagnósticos. Los repuestos y mano de obra de asistencia los asume el cliente, pero usamos nuestra red de aliados para conseguirlos a precio justo y sin sobrecostos.",
+  },
+  {
+    question: "¿Puedo regalar un plan?",
+    answer: "Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida.",
+  },
+  {
+    question: "¿Cómo pago?",
+    answer: "Tocas “Contratar ahora”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos.",
+  },
+  {
+    question: "¿Desde cuándo quedo cubierto?",
+    answer: "Quedas cubierto desde la confirmación del pago. Apenas validamos tu transferencia activamos tu vehículo y tu línea de atención 24/7.",
+  },
+];
+
+/** Datos estructurados schema.org de /assistance (#109): servicio con sus planes y precios, FAQ y migas. */
+function buildAssistanceLd() {
+  const pageUrl = `${SITE_URL}/assistance`;
+  const offers = PLANS.filter((p) => p.price.startsWith("$")).map((p) => {
+    const isDaily = p.priceSuffix.includes("diario");
+    return {
+      "@type": "Offer",
+      name: p.name,
+      description: p.benefits.join(", "),
+      price: Number(p.price.replace(/\D/g, "")),
+      priceCurrency: "COP",
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: Number(p.price.replace(/\D/g, "")),
+        priceCurrency: "COP",
+        unitCode: isDaily ? "DAY" : "MON",
+        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: isDaily ? "DAY" : "MON" },
+      },
+      availability: "https://schema.org/InStock",
+      url: `${pageUrl}#precios`,
+      seller: { "@id": ORGANIZATION_LD["@id"] },
+    };
+  });
+  return [
+    ORGANIZATION_LD,
+    {
+      "@type": "Service",
+      "@id": `${pageUrl}#service`,
+      name: "Asistencia vehicular AllAtYou",
+      serviceType: "Asistencia en vía y gestión vehicular",
+      description:
+        "Planes de asistencia vehicular 24/7 en Cali y el Valle del Cauca: grúa, paso de corriente, cambio de llanta, apoyo en accidentes, revisión de multas y recordatorios de SOAT y Tecnomecánica. Sin permanencia.",
+      provider: { "@id": ORGANIZATION_LD["@id"] },
+      areaServed: ORGANIZATION_LD.areaServed,
+      url: pageUrl,
+      hasOfferCatalog: {
+        "@type": "OfferCatalog",
+        name: "Planes de asistencia vehicular",
+        itemListElement: offers,
+      },
+    },
+    faqPageLd(FAQS),
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "AllAtYou", item: SITE_URL },
+        { "@type": "ListItem", position: 2, name: "Asistencia vehicular", item: pageUrl },
+      ],
+    },
+  ];
+}
+
+const ASSISTANCE_LD = buildAssistanceLd();
+
 interface AssistanceProps {
   onBuy?: (planId: string) => void;
 }
@@ -150,6 +232,13 @@ function getChristmasCountdown() {
 }
 
 export default function Assistance({ onBuy }: AssistanceProps) {
+  useSeo({
+    title: "Asistencia vehicular 24/7 en Cali desde $2.500/día | AllAtYou",
+    description:
+      "Grúa, paso de corriente, cambio de llanta, apoyo en accidentes y revisión de multas en Cali y el Valle. Planes desde $75.000/mes, sin permanencia. Regálalo esta Navidad.",
+    path: "/assistance",
+    jsonLd: ASSISTANCE_LD,
+  });
   const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlanId | null>(null);
   // Handler centralizado: SOS/Básico/VIP abren la pasarela (#103); el resto va a WhatsApp.
   const handleBuy =
@@ -526,30 +615,9 @@ export default function Assistance({ onBuy }: AssistanceProps) {
             </h2>
           </div>
           <div className="divide-y divide-slate-200 border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
-            <FaqItem
-              question="¿La asistencia funciona de madrugada?"
-              answer="Sí. Nuestra asistencia para emergencias en carretera opera 24/7 para que nunca te quedes tirado, sin importar la hora."
-            />
-            <FaqItem
-              question="¿Los planes tienen cláusula de permanencia?"
-              answer="Para nada. Nuestros planes mensuales no tienen ataduras; puedes cancelar o pausar tu suscripción en cualquier momento."
-            />
-            <FaqItem
-              question="¿El plan cubre el costo de los repuestos?"
-              answer="No. Los planes cubren toda la gestión, coordinación y diagnósticos. Los repuestos y mano de obra de asistencia los asume el cliente, pero usamos nuestra red de aliados para conseguirlos a precio justo y sin sobrecostos."
-            />
-            <FaqItem
-              question="¿Puedo regalar un plan?"
-              answer="Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida."
-            />
-            <FaqItem
-              question="¿Cómo pago?"
-              answer="Tocas “Contratar ahora”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos."
-            />
-            <FaqItem
-              question="¿Desde cuándo quedo cubierto?"
-              answer="Quedas cubierto desde la confirmación del pago. Apenas validamos tu transferencia activamos tu vehículo y tu línea de atención 24/7."
-            />
+            {FAQS.map((f) => (
+              <FaqItem key={f.question} question={f.question} answer={f.answer} />
+            ))}
           </div>
         </div>
       </section>
