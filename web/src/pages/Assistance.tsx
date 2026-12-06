@@ -127,42 +127,6 @@ const PLANS: Plan[] = [
   },
 ];
 
-interface Testimonial {
-  name: string;
-  city: string;
-  vehicle: string;
-  quote: string;
-  rating: number;
-}
-
-// TODO: reemplazar por testimonios reales
-const TESTIMONIALS: Testimonial[] = [
-  {
-    name: "Andrés",
-    city: "Cali",
-    vehicle: "Chevrolet Spark GT",
-    quote:
-      "Se me descargó la batería saliendo de un turno a las 11 de la noche. En menos de 30 minutos ya tenía quién me pasara corriente sin pagar un peso extra.",
-    rating: 5,
-  },
-  {
-    name: "Carolina",
-    city: "Palmira",
-    vehicle: "Renault Duster",
-    quote:
-      "Me avisaron del vencimiento de la tecnomecánica una semana antes y me ahorré el comparendo. Se paga solo con la tranquilidad.",
-    rating: 5,
-  },
-  {
-    name: "Julián",
-    city: "Cali",
-    vehicle: "Kia Picanto",
-    quote:
-      "En el taller me querían cobrar casi el doble por un arreglo de suspensión. AllAtYou revisó la cotización y me consiguió un precio justo.",
-    rating: 5,
-  },
-];
-
 interface AssistanceProps {
   onBuy?: (planId: string) => void;
 }
@@ -309,7 +273,7 @@ export default function Assistance({ onBuy }: AssistanceProps) {
                 Grúa particular nocturna
               </div>
               <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                ~$250.000 – $400.000
+                ~$250.000 – $400.000*
               </p>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Quedarte varado de noche te obliga a pagar la tarifa que te pidan en el momento y sin garantía.
@@ -322,7 +286,7 @@ export default function Assistance({ onBuy }: AssistanceProps) {
                 SOAT o Tecno vencido
               </div>
               <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                ~$650.000 + inmovilización
+                ~$650.000* + inmovilización
               </p>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Un olvido en el calendario termina en comparendo, grúa de tránsito y días pagando patios.
@@ -335,13 +299,18 @@ export default function Assistance({ onBuy }: AssistanceProps) {
                 Taller sin acompañamiento
               </div>
               <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                +$300.000 en sobrecostos
+                +$300.000* en sobrecostos
               </p>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Repuestos inflados y arreglos innecesarios cuando no tienes a un experto revisando la cotización.
               </p>
             </div>
           </div>
+
+          <p className="mt-4 text-xs text-slate-500 text-center max-w-3xl mx-auto">
+            * Valores estimados de referencia. El costo real depende de cada caso: tipo de multa, tipo de grúa,
+            distancia, horario y tipo de vehículo.
+          </p>
 
           <div className="mt-8 rounded-2xl bg-slate-900 text-white p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
             <p className="text-base sm:text-lg font-bold text-center sm:text-left">
@@ -444,42 +413,27 @@ export default function Assistance({ onBuy }: AssistanceProps) {
         </div>
       </section>
 
-      {/* 6. TESTIMONIOS */}
+      {/* 6. COMPROMISO DEL FUNDADOR (sin testimonios hasta tener clientes reales) */}
       <section className="py-14 sm:py-16 px-5 sm:px-6 bg-slate-50">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-2">
-              Conductores en el Valle que ya ruedan tranquilos
-            </h2>
-            <p className="text-slate-600 text-sm sm:text-base">
-              Respaldo real cuando más lo necesitas.
+        <div className="max-w-3xl mx-auto">
+          <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-10 shadow-sm">
+            <span className="inline-block py-1 px-3 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-bold tracking-widest uppercase mb-4">
+              Mi compromiso contigo
+            </span>
+            <p className="text-lg sm:text-xl text-slate-800 leading-relaxed mb-6">
+              “Creé AllAtYou porque sé lo que es quedarse solo con el carro varado y no saber a quién llamar.
+              Mi promesa es simple: cuando nos escribas, te va a contestar una persona que conoce tu caso y
+              que se queda contigo hasta que el problema esté resuelto.”
             </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {TESTIMONIALS.map((t, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-1 text-amber-400 mb-3" aria-label={`${t.rating} estrellas`}>
-                    {Array.from({ length: t.rating }).map((_, s) => (
-                      <Star key={s} className="w-4 h-4 fill-amber-400" />
-                    ))}
-                  </div>
-                  <p className="text-slate-700 text-sm leading-relaxed mb-4">
-                    “{t.quote}”
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-slate-100 text-xs">
-                  <p className="font-bold text-slate-900">
-                    {t.name} · {t.city}
-                  </p>
-                  <p className="text-slate-500">{t.vehicle}</p>
-                </div>
+            <div className="flex items-center gap-3 pt-5 border-t border-slate-100">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-emerald-400 font-extrabold">
+                O
               </div>
-            ))}
+              <div className="text-sm">
+                <p className="font-bold text-slate-900">Oscar · Fundador de AllAtYou</p>
+                <p className="text-slate-500">Cali, Valle del Cauca</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
