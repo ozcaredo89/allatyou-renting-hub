@@ -2,18 +2,20 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  BellRing,
-  CheckCircle2,
+  BatteryCharging,
+  Car,
+  Check,
   ChevronDown,
   Clock,
-  CreditCard,
-  FileSearch,
+  FileCheck2,
   Gift,
-  Handshake,
-  HeartHandshake,
+  KeyRound,
+  MapPin,
   MessageCircle,
-  Shield,
+  Minus,
+  Navigation,
   ShieldCheck,
+  Siren,
   Sparkles,
   Star,
   Truck,
@@ -24,177 +26,223 @@ import AssistanceCheckout from "../components/AssistanceCheckout";
 import { CHECKOUT_PLAN_IDS, type CheckoutPlanId } from "../constants/assistanceCheckout";
 import { ORGANIZATION_LD, SITE_URL, faqPageLd, useSeo, type FaqEntry } from "../lib/seo";
 
-const WA_BASE = "https://wa.me/573238035356?text=";
-const WA_GENERAL_LINK = `${WA_BASE}${encodeURIComponent(
-  "Hola, quiero información sobre los planes de Asistencia Vehicular AllAtYou (Oferta de Navidad)."
-)}`;
+// Reglas de negocio: docs/specs/asistencias.md (#111). No inventar promesas fuera del spec.
+
+const WA_NUMBER = "573238035356";
+const waLink = (text: string) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
+const WA_EMERGENCY_LINK = waLink("🚨 Hola AllAtYou, estoy varado y necesito asistencia. Mi ubicación es: ");
+const WA_GENERAL_LINK = waLink("Hola, quiero información sobre los planes de Asistencia Vehicular AllAtYou (Oferta de Navidad).");
+
+const ARRIVAL_PROMISE = "menos de 45 min";
+const COVERAGE = "Cali, Jamundí, Yumbo, Palmira y Candelaria";
+
+/** Imágenes opcionales en web/public/assistance/ (generadas con Gemini). Si faltan, se ve un fondo diseñado. */
+const IMG = {
+  hero: "/assistance/hero-rescate-noche.webp",
+  llanta: "/assistance/tecnico-llanta.webp",
+  grua: "/assistance/grua-cali.webp",
+  regalo: "/assistance/regalo-asistencia.webp",
+};
 
 interface Plan {
-  id: string;
+  id: CheckoutPlanId;
   name: string;
-  price: string;
-  priceSuffix: string;
-  dailyPrice?: string;
+  shortName: string;
+  price: number;
+  daily: string;
+  tagline: string;
+  includesPrevious?: string;
+  highlights: string[];
   icon: React.ReactNode;
-  benefits: string[];
-  highlight?: boolean;
-  badge?: string;
-  isGiftable?: boolean;
+  featured?: boolean;
 }
 
 const PLANS: Plan[] = [
   {
-    id: "vip",
-    name: "Asistencia VIP",
-    price: "$375.000",
-    priceSuffix: "/ mes",
-    dailyPrice: "≈ $12.500/día",
-    icon: <Star className="w-6 h-6" />,
-    highlight: true,
-    badge: "🎄 El favorito de Navidad",
-    isGiftable: true,
-    benefits: [
-      "Asistencia de grúa",
-      "4 lavadas al mes (1 detallada)",
+    id: "sos",
+    name: "Plan SOS / Asistencia en Vía",
+    shortName: "SOS",
+    price: 75000,
+    daily: "$2.500",
+    tagline: "Para que nunca te quedes tirado.",
+    highlights: [
+      `Llegamos en ${ARRIVAL_PROMISE}`,
+      "Paso de corriente, cambio de llanta y apertura de puertas",
+      "Apoyo en choque o accidente",
+      "Gestión de grúa (pagas solo la distancia)",
       "Revisión de multas",
-      "Recordatorio de SOAT y Tecnomecánica",
-      "Alineación y balanceo (cada 4 meses)",
-      "Revisión de niveles de aceite",
-      "Revisión de amortiguación y ruidos",
-      "Calibración de ruedas",
     ],
+    icon: <Zap className="h-5 w-5" />,
   },
   {
     id: "basico",
     name: "Plan Básico / Preventivo",
-    price: "$180.000",
-    priceSuffix: "/ mes",
-    dailyPrice: "≈ $6.000/día",
-    icon: <ShieldCheck className="w-6 h-6" />,
-    isGiftable: true,
-    benefits: [
-      "Atención presencial en carretera",
-      "Apoyo en accidentes",
-      "1 Lavada sencilla",
-      "Gestión de Reparaciones",
+    shortName: "Básico",
+    price: 180000,
+    daily: "$6.000",
+    tagline: "Rescate en vía + tus papeles y tu taller al día.",
+    includesPrevious: "Todo lo del SOS, más:",
+    highlights: [
       "Revisión semanal de multas",
-      "Recordatorios automáticos de legales",
+      "Recordatorios de SOAT y Tecnomecánica",
+      "Gestión de reparaciones sin sobrecostos",
+      "1 lavada sencilla al mes",
     ],
+    icon: <ShieldCheck className="h-5 w-5" />,
   },
   {
-    id: "sos",
-    name: "Plan SOS / Asistencia en Vía",
-    price: "$75.000",
-    priceSuffix: "/ mes",
-    dailyPrice: "≈ $2.500/día",
-    icon: <Zap className="w-6 h-6" />,
-    badge: "🚨 Esencial",
-    isGiftable: true,
-    benefits: [
-      "Asistencia de grúa (pago adicional por distancia)",
-      "Atención presencial en carretera",
-      "Asistencia en choque",
-      "Paso de corriente",
-      "Cambio de llanta",
-      "Apertura de puertas",
-      "Revisión de multas",
+    id: "vip",
+    name: "Asistencia VIP",
+    shortName: "VIP",
+    price: 375000,
+    daily: "$12.500",
+    tagline: "Grúa incluida y tu carro siempre impecable.",
+    includesPrevious: "Todo lo del Básico, más:",
+    highlights: [
+      "Grúa incluida dentro de la ciudad",
+      "4 lavadas al mes (1 detallada)",
+      "Alineación y balanceo cada 4 meses",
+      "Revisión de aceite, amortiguación y ruidos",
+      "Calibración de ruedas",
     ],
+    icon: <Star className="h-5 w-5" />,
+    featured: true,
   },
+];
+
+const B2B_PLANS = [
   {
     id: "flotas",
     name: "Asistencia para Flotas",
     price: "$11.900",
-    priceSuffix: "diario / vehículo",
-    icon: <Truck className="w-5 h-5" />,
-    benefits: [
-      "Revisión de multas",
-      "Revisión periódica de vehículos",
-      "Monitoreo en mapa",
-      "Entrevista con visita domiciliaria (cobro único ingreso $100.000)",
-      "Asistencia de grúa (pago adicional por distancia)",
-    ],
+    suffix: "diario / vehículo",
+    desc: "Multas, revisión periódica, monitoreo en mapa y grúa por distancia.",
   },
   {
     id: "socio",
     name: "Plan Socio AllAtYou",
     price: "50%",
-    priceSuffix: "comisión sobre alquileres",
-    icon: <Handshake className="w-5 h-5" />,
-    benefits: [
-      "Gestión de entrega y recepción a locatarios",
-      "Revisión de inventario de daños (check-in / check-out)",
-      "Reporte mensual de rentabilidad y mantenimientos",
+    suffix: "comisión sobre alquileres",
+    desc: "Pon tu carro a producir: entregas, inventario de daños y reporte mensual.",
+  },
+];
+
+/** Comparativa: true = incluido, false = no, string = incluido con detalle. Orden: SOS, Básico, VIP. */
+type Cell = boolean | string;
+const COMPARISON: { group: string; rows: { label: string; cells: [Cell, Cell, Cell] }[] }[] = [
+  {
+    group: "Rescate en vía",
+    rows: [
+      { label: "WhatsApp 24/7 atendido por una persona", cells: [true, true, true] },
+      { label: `Llegada en ${ARRIVAL_PROMISE}`, cells: [true, true, true] },
+      { label: "Paso de corriente", cells: [true, true, true] },
+      { label: "Cambio de llanta", cells: [true, true, true] },
+      { label: "Apertura de puertas", cells: [true, true, true] },
+      { label: "Apoyo en choque o accidente", cells: [true, true, true] },
+      { label: "Grúa", cells: ["Pagas la distancia", "Pagas la distancia", "Incluida en la ciudad"] },
+    ],
+  },
+  {
+    group: "Papeles y multas",
+    rows: [
+      { label: "Revisión de multas", cells: [true, "Semanal", "Semanal"] },
+      { label: "Recordatorios de SOAT y Tecnomecánica", cells: [false, true, true] },
+    ],
+  },
+  {
+    group: "Taller y cuidado del carro",
+    rows: [
+      { label: "Gestión de reparaciones sin sobrecostos", cells: [false, true, true] },
+      { label: "Lavadas al mes", cells: [false, "1 sencilla", "4 (1 detallada)"] },
+      { label: "Alineación y balanceo", cells: [false, false, "Cada 4 meses"] },
+      { label: "Revisión de aceite, amortiguación y ruidos", cells: [false, false, true] },
+      { label: "Calibración de ruedas", cells: [false, false, true] },
     ],
   },
 ];
 
 const FAQS: FaqEntry[] = [
   {
+    question: "¿En cuánto tiempo llegan?",
+    answer: `En ${ARRIVAL_PROMISE} en condiciones normales de tráfico, dentro de nuestra zona de cobertura: ${COVERAGE}.`,
+  },
+  {
     question: "¿La asistencia funciona de madrugada?",
-    answer: "Sí. Nuestra asistencia para emergencias en carretera opera 24/7 para que nunca te quedes tirado, sin importar la hora.",
+    answer: "Sí. La línea de WhatsApp funciona 24/7 y te contesta una persona, sin menús ni grabaciones.",
+  },
+  {
+    question: "¿La grúa tiene costo?",
+    answer:
+      "En el plan VIP la grúa está incluida dentro de la ciudad. En SOS y Básico nosotros la coordinamos con aliados de confianza y tú pagas solo la distancia, sin sobrecostos.",
+  },
+  {
+    question: "¿Me ayudan si no tengo plan?",
+    answer:
+      "Sí. Escríbenos por WhatsApp con tu ubicación y te cotizamos el servicio en el momento. Con un plan te sale mucho más barato y quedas cubierto todo el mes.",
   },
   {
     question: "¿Los planes tienen cláusula de permanencia?",
-    answer: "Para nada. Nuestros planes mensuales no tienen ataduras; puedes cancelar o pausar tu suscripción en cualquier momento.",
+    answer: "No. Pagas mes a mes y puedes cancelar cuando quieras.",
   },
   {
     question: "¿El plan cubre el costo de los repuestos?",
-    answer: "No. Los planes cubren toda la gestión, coordinación y diagnósticos. Los repuestos y mano de obra de asistencia los asume el cliente, pero usamos nuestra red de aliados para conseguirlos a precio justo y sin sobrecostos.",
+    answer:
+      "No. Los planes cubren la atención, la coordinación y la gestión. Repuestos y mano de obra de reparaciones los pagas tú, pero con nuestra red de talleres aliados a precio justo y revisando cada cotización.",
   },
   {
     question: "¿Puedo regalar un plan?",
-    answer: "Sí. Puedes contratar cualquier plan B2C (SOS, Básico o VIP) a nombre de tu pareja, tus papás o un familiar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida.",
+    answer:
+      "Sí. Cualquier plan (SOS, Básico o VIP) se puede regalar. Al contratar marca “Es un regalo de Navidad” y escribe el nombre y celular de quien lo recibe; nosotros le damos la bienvenida por WhatsApp.",
   },
   {
     question: "¿Cómo pago?",
-    answer: "Tocas “Contratar ahora”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos.",
+    answer:
+      "Tocas “Contratar”, envías el valor por Nequi o a nuestra llave Bre-B desde cualquier banco en Colombia y subes la captura del comprobante. Sin tarjeta de crédito. Te llega un correo apenas lo confirmamos.",
   },
   {
     question: "¿Desde cuándo quedo cubierto?",
-    answer: "Quedas cubierto desde la confirmación del pago. Apenas validamos tu transferencia activamos tu vehículo y tu línea de atención 24/7.",
+    answer: "Desde que confirmamos tu pago. Apenas validamos la transferencia activamos tu vehículo y tu línea 24/7.",
   },
 ];
+
+const formatCop = (n: number) => `$${n.toLocaleString("es-CO")}`;
 
 /** Datos estructurados schema.org de /assistance (#109): servicio con sus planes y precios, FAQ y migas. */
 function buildAssistanceLd() {
   const pageUrl = `${SITE_URL}/assistance`;
-  const offers = PLANS.filter((p) => p.price.startsWith("$")).map((p) => {
-    const isDaily = p.priceSuffix.includes("diario");
-    return {
-      "@type": "Offer",
-      name: p.name,
-      description: p.benefits.join(", "),
-      price: Number(p.price.replace(/\D/g, "")),
+  const offer = (name: string, description: string, price: number, unit: "MON" | "DAY") => ({
+    "@type": "Offer",
+    name,
+    description,
+    price,
+    priceCurrency: "COP",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price,
       priceCurrency: "COP",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: Number(p.price.replace(/\D/g, "")),
-        priceCurrency: "COP",
-        unitCode: isDaily ? "DAY" : "MON",
-        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: isDaily ? "DAY" : "MON" },
-      },
-      availability: "https://schema.org/InStock",
-      url: `${pageUrl}#precios`,
-      seller: { "@id": ORGANIZATION_LD["@id"] },
-    };
+      unitCode: unit,
+      referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: unit },
+    },
+    availability: "https://schema.org/InStock",
+    url: `${pageUrl}#planes`,
+    seller: { "@id": ORGANIZATION_LD["@id"] },
   });
+  const offers = [
+    ...PLANS.map((p) => offer(p.name, [p.includesPrevious, ...p.highlights].filter(Boolean).join(", "), p.price, "MON")),
+    offer("Asistencia para Flotas", B2B_PLANS[0].desc, 11900, "DAY"),
+  ];
   return [
     ORGANIZATION_LD,
     {
       "@type": "Service",
       "@id": `${pageUrl}#service`,
       name: "Asistencia vehicular AllAtYou",
-      serviceType: "Asistencia en vía y gestión vehicular",
-      description:
-        "Planes de asistencia vehicular 24/7 en Cali y el Valle del Cauca: grúa, paso de corriente, cambio de llanta, apoyo en accidentes, revisión de multas y recordatorios de SOAT y Tecnomecánica. Sin permanencia.",
+      serviceType: "Asistencia en vía",
+      description: `Asistencia vehicular 24/7: llegamos en ${ARRIVAL_PROMISE} en ${COVERAGE}. Paso de corriente, cambio de llanta, apertura de puertas, grúa y apoyo en accidentes. Sin permanencia.`,
       provider: { "@id": ORGANIZATION_LD["@id"] },
-      areaServed: ORGANIZATION_LD.areaServed,
+      areaServed: ["Cali", "Jamundí", "Yumbo", "Palmira", "Candelaria"].map((name) => ({ "@type": "City", name })),
       url: pageUrl,
-      hasOfferCatalog: {
-        "@type": "OfferCatalog",
-        name: "Planes de asistencia vehicular",
-        itemListElement: offers,
-      },
+      hasOfferCatalog: { "@type": "OfferCatalog", name: "Planes de asistencia vehicular", itemListElement: offers },
     },
     faqPageLd(FAQS),
     {
@@ -215,30 +263,30 @@ interface AssistanceProps {
 
 /** Fallback por WhatsApp para planes sin pago en línea (Flotas, Socio). */
 function defaultBuyHandler(planId: string) {
-  const plan = PLANS.find((p) => p.id === planId);
-  const planLabel = plan ? plan.name : planId;
-  const text = `Hola, quiero contratar el ${planLabel} de AllAtYou (Oferta de Navidad).`;
-  window.open(`${WA_BASE}${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  const name = B2B_PLANS.find((p) => p.id === planId)?.name ?? planId;
+  window.open(waLink(`Hola, quiero información del ${name} de AllAtYou.`), "_blank", "noopener,noreferrer");
 }
 
 function getChristmasCountdown() {
   const now = new Date();
   const target = new Date(now.getFullYear(), 11, 31, 23, 59, 59);
   const diff = Math.max(0, target.getTime() - now.getTime());
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const minutes = Math.floor((diff / (1000 * 60)) % 60);
-  return { days, hours, minutes };
+  return {
+    days: Math.floor(diff / 86_400_000),
+    hours: Math.floor((diff / 3_600_000) % 24),
+    minutes: Math.floor((diff / 60_000) % 60),
+  };
 }
 
 export default function Assistance({ onBuy }: AssistanceProps) {
   useSeo({
-    title: "Asistencia vehicular 24/7 en Cali desde $2.500/día | AllAtYou",
+    title: "Asistencia vehicular 24/7 en Cali: llegamos en menos de 45 min | AllAtYou",
     description:
-      "Grúa, paso de corriente, cambio de llanta, apoyo en accidentes y revisión de multas en Cali y el Valle. Planes desde $75.000/mes, sin permanencia. Regálalo esta Navidad.",
+      "¿Varado? Paso de corriente, cambio de llanta, grúa y apoyo en accidentes en Cali, Jamundí, Yumbo, Palmira y Candelaria. Planes desde $75.000/mes ($2.500/día), sin permanencia.",
     path: "/assistance",
     jsonLd: ASSISTANCE_LD,
   });
+
   const [checkoutPlan, setCheckoutPlan] = useState<CheckoutPlanId | null>(null);
   // Handler centralizado: SOS/Básico/VIP abren la pasarela (#103); el resto va a WhatsApp.
   const handleBuy =
@@ -247,374 +295,329 @@ export default function Assistance({ onBuy }: AssistanceProps) {
       if ((CHECKOUT_PLAN_IDS as readonly string[]).includes(planId)) setCheckoutPlan(planId as CheckoutPlanId);
       else defaultBuyHandler(planId);
     });
+
   const [countdown, setCountdown] = useState(getChristmasCountdown);
-  const [showStickyCta, setShowStickyCta] = useState(false);
+  const [showSticky, setShowSticky] = useState(false);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setCountdown(getChristmasCountdown());
-    }, 60_000);
+    const timer = window.setInterval(() => setCountdown(getChristmasCountdown()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
-    const onScroll = () => {
-      setShowStickyCta(window.scrollY > 360);
-    };
+    const onScroll = () => setShowSticky(window.scrollY > 480);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  return (
-    <div className="bg-white min-h-screen font-sans text-slate-900 pb-24 md:pb-0">
-      {checkoutPlan && <AssistanceCheckout planId={checkoutPlan} onClose={() => setCheckoutPlan(null)} />}
-      {/* 1. HERO NAVIDEÑO */}
-      <section className="relative bg-slate-950 text-white py-14 sm:py-20 px-5 sm:px-6 overflow-hidden">
-        {/* Destellos dorados y rojos sutiles en CSS puro */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/3 -right-24 h-80 w-80 rounded-full bg-rose-500/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 rounded-full bg-amber-300/10 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.12),transparent_45%),radial-gradient(circle_at_bottom_left,rgba(244,63,94,0.12),transparent_45%)]"
-        />
+  const countdownText = `${countdown.days}d ${String(countdown.hours).padStart(2, "0")}h ${String(countdown.minutes).padStart(2, "0")}m`;
 
-        <div className="relative z-10 max-w-4xl mx-auto text-center">
-          {/* Badge de oferta + contador regresivo */}
-          <div className="inline-flex flex-col sm:flex-row items-center gap-2 sm:gap-3 py-2 px-4 rounded-2xl sm:rounded-full bg-gradient-to-r from-rose-500/20 via-amber-400/20 to-rose-500/20 border border-amber-300/40 text-amber-200 text-xs sm:text-sm font-bold mb-6 shadow-lg shadow-amber-950/30">
-            <span>🎁 Oferta de Navidad — válida hasta el 31 de diciembre</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-amber-400/40 px-2.5 py-0.5 text-amber-300 font-extrabold tabular-nums">
-              <Clock className="w-3.5 h-3.5" />
-              {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
-              {String(countdown.minutes).padStart(2, "0")}m
-            </span>
+  return (
+    <div className="min-h-screen bg-white font-sans text-slate-900 pb-24 md:pb-0">
+      {checkoutPlan && <AssistanceCheckout planId={checkoutPlan} onClose={() => setCheckoutPlan(null)} />}
+
+      {/* 0. FRANJA DE EMERGENCIA: para quien llega varado, con o sin plan */}
+      <a
+        href={WA_EMERGENCY_LINK}
+        target="_blank"
+        rel="noreferrer"
+        className="group block bg-rose-600 px-4 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-rose-500"
+      >
+        <span className="inline-flex items-center gap-2">
+          <Siren className="h-4 w-4 animate-pulse" />
+          ¿Estás varado ahora mismo? Te ayudamos aunque no tengas plan.
+          <span className="underline decoration-white/60 underline-offset-2 group-hover:decoration-white">Escríbenos</span>
+          <ArrowRight className="h-4 w-4" />
+        </span>
+      </a>
+
+      {/* 1. HERO: qué es, en 3 segundos */}
+      <section className="relative overflow-hidden bg-slate-950 text-white">
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(16,185,129,0.22),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(251,191,36,0.14),transparent_50%)]" />
+        <ChristmasLights />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pb-14 pt-12 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:pb-20 lg:pt-16">
+          <div>
+            <div className="mb-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-300/40 bg-amber-300/10 py-1.5 pl-3 pr-1.5 text-xs font-bold text-amber-200 sm:text-sm">
+              🎄 Precio de Navidad
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 font-extrabold tabular-nums text-amber-300">
+                <Clock className="h-3.5 w-3.5" /> termina en {countdownText}
+              </span>
+            </div>
+
+            <h1 className="mb-5 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+              ¿Varado en Cali?{" "}
+              <span className="bg-gradient-to-r from-emerald-300 to-teal-200 bg-clip-text text-transparent">
+                Llegamos en menos de 45 minutos.
+              </span>
+            </h1>
+
+            <p className="mb-7 max-w-xl text-lg leading-relaxed text-slate-300 sm:text-xl">
+              Batería muerta, llanta pinchada, un choque o necesitas grúa: escribes por WhatsApp,{" "}
+              <strong className="text-white">te contesta una persona</strong> y vamos por ti. 24/7.
+            </p>
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <a
+                href="#planes"
+                className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-7 py-4 text-base font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:scale-[1.02] hover:bg-emerald-300"
+              >
+                Ver planes desde $2.500/día
+                <ArrowRight className="h-5 w-5" />
+              </a>
+              <a
+                href={WA_GENERAL_LINK}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/5 px-7 py-4 text-base font-semibold text-white transition-colors hover:bg-white/10"
+              >
+                <MessageCircle className="h-5 w-5 text-emerald-300" />
+                Tengo una pregunta
+              </a>
+            </div>
+
+            <div className="mt-8 grid max-w-xl grid-cols-3 gap-3">
+              <HeroStat icon={<Clock className="h-5 w-5" />} value="< 45 min" label="tiempo de llegada" />
+              <HeroStat icon={<MessageCircle className="h-5 w-5" />} value="24/7" label="atención humana" />
+              <HeroStat icon={<ShieldCheck className="h-5 w-5" />} value="$0" label="permanencia" />
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight mb-5 leading-[1.12]">
-            Esta Navidad, que tu único regalo sorpresa{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300">
-              sea uno bueno.
-            </span>
-          </h1>
-
-          <p className="text-base sm:text-xl text-slate-200 max-w-2xl mx-auto mb-8 leading-relaxed">
-            Varado a las 11pm, una multa que no viste, un SOAT vencido…{" "}
-            <span className="font-bold text-white">AllAtYou se encarga por ti.</span>
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-3.5 justify-center">
-            <a
-              href="#precios"
-              className="px-7 py-4 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold rounded-xl transition-all transform hover:scale-[1.02] shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 text-base"
-            >
-              Quiero mi asistencia
-              <ArrowRight className="w-5 h-5" />
-            </a>
-            <a
-              href={WA_GENERAL_LINK}
-              target="_blank"
-              rel="noreferrer"
-              className="px-7 py-4 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold rounded-xl transition-all backdrop-blur-sm flex items-center justify-center gap-2 text-base"
-            >
-              <MessageCircle className="w-5 h-5 text-emerald-300" />
-              Hablar por WhatsApp
-            </a>
+          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+            <SceneImage
+              src={IMG.hero}
+              alt="Técnico de AllAtYou llegando de noche a ayudar a un conductor varado en Cali"
+              aspect="aspect-[4/5]"
+              fallbackIcon={<Car className="h-20 w-20" />}
+              fallbackTone="from-emerald-900 via-slate-900 to-slate-950"
+            />
+            <div className="absolute -bottom-5 left-4 right-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5 shadow-2xl backdrop-blur sm:left-auto sm:right-6 sm:w-72">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-slate-950">
+                <Navigation className="h-5 w-5" />
+              </div>
+              <div className="text-sm leading-tight">
+                <p className="font-bold text-white">Técnico en camino</p>
+                <p className="text-slate-400">Cali y área metropolitana</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* 2. BARRA DE CONFIANZA */}
-      <section className="bg-slate-900 border-y border-slate-800 text-slate-100 py-3.5 px-4">
-        <div className="max-w-5xl mx-auto text-center text-xs sm:text-sm font-semibold tracking-wide text-amber-200/95">
-          24/7 · Sin permanencia · Atención humana real · Cali y Valle del Cauca
+      <section className="border-b border-slate-200 bg-slate-50">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-2 px-5 py-4 text-sm font-semibold text-slate-700">
+          <TrustItem icon={<MapPin className="h-4 w-4" />} text={COVERAGE} />
+          <TrustItem icon={<Clock className="h-4 w-4" />} text="Llegamos en menos de 45 min" />
+          <TrustItem icon={<ShieldCheck className="h-4 w-4" />} text="Sin permanencia" />
+          <TrustItem icon={<Sparkles className="h-4 w-4" />} text="Pagas con Nequi o Bre-B" />
         </div>
       </section>
 
-      {/* 3. ¿CUÁNTO TE CUESTA NO TENERLA? */}
-      <section className="py-14 sm:py-16 px-5 sm:px-6 bg-white">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-10">
-            <span className="inline-block py-1 px-3 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tracking-wider uppercase mb-3">
+      {/* 3. ASÍ TE RESCATAMOS */}
+      <section className="px-5 py-16 sm:px-6 sm:py-20">
+        <div className="mx-auto max-w-6xl">
+          <SectionHeading
+            kicker="Cuando más lo necesitas"
+            title="Así te rescatamos"
+            subtitle="Sin call center, sin menús, sin esperar en línea. Una persona real se encarga de principio a fin."
+          />
+          <div className="grid items-center gap-10 lg:grid-cols-2">
+            <ol className="relative space-y-6 border-l-2 border-dashed border-emerald-200 pl-8">
+              <RescueStep
+                n={1}
+                title="Nos escribes por WhatsApp"
+                desc="Un toque y nos mandas tu ubicación. Te contesta una persona, de día o de madrugada."
+                time="0 min"
+              />
+              <RescueStep
+                n={2}
+                title="Despachamos ayuda de inmediato"
+                desc="Según lo que pasó enviamos al técnico o coordinamos la grúa, y te decimos quién va y por dónde viene."
+                time="+5 min"
+              />
+              <RescueStep
+                n={3}
+                title="Llegamos en menos de 45 minutos"
+                desc="Paso de corriente, cambio de llanta, apertura de puertas o apoyo en un choque, ahí mismo en la vía."
+                time="< 45 min"
+                highlight
+              />
+              <RescueStep
+                n={4}
+                title="Si toca taller, te acompañamos"
+                desc="Te llevamos a talleres aliados y revisamos la cotización para que no te cobren de más."
+                time="hasta resolverlo"
+              />
+            </ol>
+            <div className="grid grid-cols-2 gap-4">
+              <SceneImage
+                src={IMG.llanta}
+                alt="Técnico cambiando una llanta pinchada en la vía"
+                aspect="aspect-[3/4]"
+                fallbackIcon={<Wrench className="h-14 w-14" />}
+                fallbackTone="from-slate-800 via-slate-900 to-emerald-950"
+              />
+              <div className="mt-10">
+                <SceneImage
+                  src={IMG.grua}
+                  alt="Grúa cama baja cargando un carro en Cali"
+                  aspect="aspect-[3/4]"
+                  fallbackIcon={<Truck className="h-14 w-14" />}
+                  fallbackTone="from-amber-900 via-slate-900 to-slate-950"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <ServiceChip icon={<BatteryCharging className="h-5 w-5" />} label="Paso de corriente" />
+            <ServiceChip icon={<Car className="h-5 w-5" />} label="Cambio de llanta" />
+            <ServiceChip icon={<KeyRound className="h-5 w-5" />} label="Apertura de puertas" />
+            <ServiceChip icon={<AlertTriangle className="h-5 w-5" />} label="Apoyo en choques" />
+            <ServiceChip icon={<Truck className="h-5 w-5" />} label="Grúa" />
+            <ServiceChip icon={<FileCheck2 className="h-5 w-5" />} label="Multas y papeles" />
+          </div>
+        </div>
+      </section>
+
+      {/* 4. ¿CUÁNTO TE CUESTA NO TENERLA? */}
+      <section className="bg-slate-950 px-5 py-16 text-white sm:px-6 sm:py-20">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-10 text-center">
+            <span className="mb-3 inline-block rounded-full border border-rose-400/40 bg-rose-500/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-rose-300">
               La cuenta real en la calle
             </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 mb-3">
-              ¿Cuánto te cuesta NO tenerla?
-            </h2>
-            <p className="text-slate-600 max-w-xl mx-auto text-sm sm:text-base">
-              Un solo imprevisto en diciembre te sale más caro que todo el año de respaldo.
-            </p>
+            <h2 className="mb-3 text-3xl font-black sm:text-4xl">¿Cuánto te cuesta NO tenerla?</h2>
+            <p className="mx-auto max-w-2xl text-slate-400">Un solo imprevisto en diciembre te sale más caro que meses de respaldo.</p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6">
-              <div className="flex items-center gap-2 text-rose-700 font-bold text-sm mb-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                Grúa particular nocturna
-              </div>
-              <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                ~$250.000 – $400.000*
-              </p>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Quedarte varado de noche te obliga a pagar la tarifa que te pidan en el momento y sin garantía.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6">
-              <div className="flex items-center gap-2 text-rose-700 font-bold text-sm mb-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                SOAT o Tecno vencido
-              </div>
-              <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                ~$650.000* + inmovilización
-              </p>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Un olvido en el calendario termina en comparendo, grúa de tránsito y días pagando patios.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6">
-              <div className="flex items-center gap-2 text-rose-700 font-bold text-sm mb-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                Taller sin acompañamiento
-              </div>
-              <p className="text-2xl font-extrabold text-slate-900 mb-2">
-                +$300.000* en sobrecostos
-              </p>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Repuestos inflados y arreglos innecesarios cuando no tienes a un experto revisando la cotización.
-              </p>
-            </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <CostCard title="Grúa particular de noche" amount="$250.000 – $400.000*" desc="Pagas lo que te pidan en el momento, sin garantía y sin saber cuándo llega." />
+            <CostCard title="SOAT o Tecno vencido" amount="$650.000* + patios" desc="Un olvido termina en comparendo, grúa de tránsito y días pagando parqueadero." />
+            <CostCard title="Taller sin acompañamiento" amount="+$300.000* de más" desc="Repuestos inflados y arreglos innecesarios cuando nadie revisa la cotización." />
           </div>
-
-          <p className="mt-4 text-xs text-slate-500 text-center max-w-3xl mx-auto">
-            * Valores estimados de referencia. El costo real depende de cada caso: tipo de multa, tipo de grúa,
-            distancia, horario y tipo de vehículo.
+          <p className="mt-4 text-center text-xs text-slate-500">
+            * Valores estimados de referencia. El costo real depende de cada caso: tipo de multa, tipo de grúa, distancia, horario y tipo de vehículo.
           </p>
-
-          <div className="mt-8 rounded-2xl bg-slate-900 text-white p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
-            <p className="text-base sm:text-lg font-bold text-center sm:text-left">
-              El Plan SOS cuesta{" "}
-              <span className="text-emerald-400 font-extrabold">$75.000 al mes</span>.{" "}
-              <span className="text-amber-300">Menos de $2.500 al día.</span>
+          <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-400 p-6 text-slate-950 sm:flex-row sm:p-8">
+            <p className="text-center text-lg font-extrabold sm:text-left sm:text-2xl">
+              Con el Plan SOS: <span className="whitespace-nowrap">$2.500 al día</span>{" "}
+              <span className="font-semibold">y quedas cubierto todo el mes.</span>
             </p>
-            <a
-              href="#precios"
-              className="shrink-0 w-full sm:w-auto text-center px-6 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm transition-colors"
-            >
-              Ver planes ahora
+            <a href="#planes" className="w-full shrink-0 rounded-2xl bg-slate-950 px-6 py-3.5 text-center font-extrabold text-white transition-colors hover:bg-slate-800 sm:w-auto">
+              Protegerme ahora
             </a>
           </div>
         </div>
       </section>
 
-      {/* 4. PRECIOS (#precios) */}
-      <section id="precios" className="py-16 sm:py-20 px-5 sm:px-6 bg-slate-50">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-12">
-            <span className="inline-block py-1 px-3 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-bold tracking-widest uppercase mb-3">
-              Planes y Precios
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-3">
-              Elige tu respaldo para esta Navidad
-            </h2>
-            <p className="text-slate-600 max-w-2xl mx-auto text-sm sm:text-base">
-              Protección inmediata para tu carro o el de alguien que quieres. Sin cláusulas de permanencia.
-            </p>
+      {/* 5. PLANES */}
+      <section id="planes" className="scroll-mt-20 bg-slate-50 px-5 py-16 sm:px-6 sm:py-20">
+        <div className="mx-auto max-w-6xl">
+          <SectionHeading
+            kicker="Planes y precios"
+            title="Elige tu respaldo"
+            subtitle="Cada plan incluye todo lo del anterior. Pagas mes a mes, sin permanencia."
+          />
+          <div className="grid items-stretch gap-6 lg:grid-cols-3">
+            {PLANS.map((plan) => (
+              <PlanCard key={plan.id} plan={plan} onBuy={handleBuy} />
+            ))}
           </div>
 
-          {/* Planes Personales B2C — VIP primero en móvil y en el centro en desktop */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <div className="order-2 lg:order-1">
-              <PricingCard plan={PLANS[1]} onBuy={handleBuy} />{/* Básico */}
-            </div>
-            <div className="order-1 lg:order-2">
-              <PricingCard plan={PLANS[0]} onBuy={handleBuy} />{/* VIP — centro */}
-            </div>
-            <div className="order-3">
-              <PricingCard plan={PLANS[2]} onBuy={handleBuy} />{/* SOS */}
-            </div>
-          </div>
+          <ComparisonTable onBuy={handleBuy} />
 
-          {/* Sección B2B compacta */}
-          <div className="mt-14 max-w-4xl mx-auto rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-            <div className="text-center mb-6">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Empresas e Inversionistas
-              </span>
-              <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
-                ¿Manejas flota o quieres poner tu carro a producir?
-              </h3>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <CompactB2BCard plan={PLANS[3]} onBuy={handleBuy} />
-              <CompactB2BCard plan={PLANS[4]} onBuy={handleBuy} />
-            </div>
-          </div>
-
-          <p className="text-center text-xs text-slate-500 mt-8">
-            * Precios en COP. Algunos planes pueden tener costos adicionales según distancia o condición del vehículo.
+          <p className="mt-6 text-center text-xs text-slate-500">
+            Precios en pesos colombianos (COP). Repuestos y mano de obra de reparaciones no incluidos.
           </p>
         </div>
       </section>
 
-      {/* 5. CÓMO FUNCIONA (3 PASOS) */}
-      <section className="py-14 sm:py-16 px-5 sm:px-6 bg-white">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-2">
-              ¿Cómo funciona?
-            </h2>
-            <p className="text-slate-600 text-sm sm:text-base">
-              Sin papeleo ni llamadas eternas. Actívalo desde tu celular.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <StepCard
-              step="1"
-              icon={<Sparkles className="w-5 h-5 text-emerald-600" />}
-              title="Elige tu plan"
-              desc="Escoge SOS, Básico o VIP según el nivel de cobertura que necesitas hoy."
-            />
-            <StepCard
-              step="2"
-              icon={<CreditCard className="w-5 h-5 text-emerald-600" />}
-              title="Paga con Nequi o Bre-B en 1 minuto"
-              desc="Pago rápido y directo desde tu celular, sin tarjetas de crédito obligatorias."
-            />
-            <StepCard
-              step="3"
-              icon={<ShieldCheck className="w-5 h-5 text-emerald-600" />}
-              title="Quedas protegido hoy mismo"
-              desc="Apenas se confirma tu pago activamos tu cobertura y tu línea directa 24/7."
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* 6. COMPROMISO DEL FUNDADOR (sin testimonios hasta tener clientes reales) */}
-      <section className="py-14 sm:py-16 px-5 sm:px-6 bg-slate-50">
-        <div className="max-w-3xl mx-auto">
-          <div className="bg-white rounded-3xl border border-slate-200 p-7 sm:p-10 shadow-sm">
-            <span className="inline-block py-1 px-3 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-bold tracking-widest uppercase mb-4">
-              Mi compromiso contigo
-            </span>
-            <p className="text-lg sm:text-xl text-slate-800 leading-relaxed mb-6">
-              “Creé AllAtYou porque sé lo que es quedarse solo con el carro varado y no saber a quién llamar.
-              Mi promesa es simple: cuando nos escribas, te va a contestar una persona que conoce tu caso y
-              que se queda contigo hasta que el problema esté resuelto.”
-            </p>
-            <div className="flex items-center gap-3 pt-5 border-t border-slate-100">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-emerald-400 font-extrabold">
-                O
-              </div>
-              <div className="text-sm">
-                <p className="font-bold text-slate-900">Oscar · Fundador de AllAtYou</p>
-                <p className="text-slate-500">Cali, Valle del Cauca</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 7. ¿QUÉ INCLUYE TU TRANQUILIDAD? (COMPACTO) */}
-      <section className="py-14 sm:py-16 px-5 sm:px-6 bg-white">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-2">
-              ¿Qué incluye tu tranquilidad?
-            </h2>
-            <p className="text-slate-600 max-w-2xl mx-auto text-sm sm:text-base">
-              Actuamos como tu gestor y aliado. No somos solo una grúa, somos tu equipo de soporte 24/7.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <ServiceCard
-              icon={<ShieldCheck className="w-5 h-5 text-emerald-600" />}
-              title="Asistencia en Carretera"
-              desc="Acompañamiento en fallas, choques o incidentes. Coordinamos la solución para que no te estreses."
-            />
-            <ServiceCard
-              icon={<Wrench className="w-5 h-5 text-emerald-600" />}
-              title="Gestión de Reparaciones"
-              desc="Red de mecánicos confiables, precios preferenciales y revisión de cotizaciones sin sobrecostos."
-            />
-            <ServiceCard
-              icon={<FileSearch className="w-5 h-5 text-emerald-600" />}
-              title="Peritaje Vehicular"
-              desc="Evaluación técnica profesional antes de reparaciones mayores o procesos de compra y venta."
-            />
-            <ServiceCard
-              icon={<BellRing className="w-5 h-5 text-emerald-600" />}
-              title="Recordatorios Legales"
-              desc="Nunca más una multa por olvido. Te avisamos antes de que venza tu SOAT o Tecnomecánica."
-            />
-            <ServiceCard
-              icon={<HeartHandshake className="w-5 h-5 text-emerald-600" />}
-              title="Apoyo en Accidentes"
-              desc="Orientación inmediata en caso de tránsito, apoyo en conciliación y asesoría paso a paso."
-            />
-            <div className="bg-slate-900 rounded-2xl p-5 text-white flex flex-col justify-center">
-              <h3 className="text-base font-bold mb-1.5">Más que un seguro</h3>
-              <p className="text-slate-300 text-xs mb-3 leading-relaxed">
-                Llevamos el historial de tu carro y te acompañamos de forma preventiva.
-              </p>
-              <ul className="space-y-1.5 text-xs text-emerald-400 font-medium">
-                <li className="flex gap-2 items-center">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Atención humana real
-                </li>
-                <li className="flex gap-2 items-center">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Ahorro real en taller
-                </li>
-                <li className="flex gap-2 items-center">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Red de confianza en el Valle
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. GARANTÍA */}
-      <section className="py-10 px-5 sm:px-6 bg-emerald-950 text-white">
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-400/20 text-emerald-300">
-            <Shield className="w-6 h-6" />
-          </div>
+      {/* 6. REGALO DE NAVIDAD */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-rose-700 via-rose-800 to-slate-950 px-5 py-16 text-white sm:px-6 sm:py-20">
+        <ChristmasLights />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-300 mb-1">
-              Garantía AllAtYou
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-amber-200">
+              <Gift className="h-4 w-4" /> Regalo de Navidad
+            </span>
+            <h2 className="mb-4 text-3xl font-black leading-tight sm:text-5xl">
+              El regalo que sí van a usar.
+            </h2>
+            <p className="mb-6 text-lg text-rose-100">
+              Para tus papás, tu pareja o tu hijo que acaba de sacar el pase: la tranquilidad de saber que si se varan,
+              alguien llega por ellos en menos de 45 minutos.
             </p>
-            <p className="text-base sm:text-lg font-bold">
-              Sin permanencia. Si en tu primer mes no sientes el respaldo, cancelas y listo.
-            </p>
+            <ul className="mb-8 space-y-3 text-rose-50">
+              <GiftStep n={1} text="Elige el plan y toca “Contratar”." />
+              <GiftStep n={2} text="Marca “Es un regalo de Navidad” y escribe su nombre y celular." />
+              <GiftStep n={3} text="Le damos la bienvenida por WhatsApp de tu parte. 🎁" />
+            </ul>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => handleBuy("vip")}
+                className="flex items-center justify-center gap-2 rounded-2xl bg-amber-300 px-7 py-4 font-extrabold text-slate-950 transition-all hover:scale-[1.02] hover:bg-amber-200"
+              >
+                <Gift className="h-5 w-5" /> Regalar VIP
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBuy("sos")}
+                className="rounded-2xl border border-white/30 px-7 py-4 font-bold text-white transition-colors hover:bg-white/10"
+              >
+                Regalar SOS ($75.000)
+              </button>
+            </div>
+          </div>
+          <div className="relative mx-auto w-full max-w-md">
+            <SceneImage
+              src={IMG.regalo}
+              alt="Caja de regalo navideña con una llave de carro y moño verde"
+              aspect="aspect-square"
+              fallbackIcon={<Gift className="h-20 w-20" />}
+              fallbackTone="from-rose-600 via-rose-800 to-slate-950"
+            />
+            <GiftCard />
           </div>
         </div>
       </section>
 
-      {/* 9. PREGUNTAS FRECUENTES */}
-      <section className="py-16 px-5 sm:px-6 bg-white">
-        <div className="max-w-3xl mx-auto">
-          <div className="text-center mb-10">
-            <span className="inline-block py-1 px-3 rounded-full bg-slate-100 text-slate-600 text-xs font-bold tracking-widest uppercase mb-3">
-              FAQ
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900">
-              Preguntas Frecuentes
-            </h2>
+      {/* 7. COMPROMISO DEL FUNDADOR (sin testimonios hasta tener clientes reales; ver spec) */}
+      <section className="px-5 py-16 sm:px-6">
+        <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-10">
+          <span className="mb-4 inline-block rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-emerald-700">
+            Mi compromiso contigo
+          </span>
+          <p className="mb-6 text-lg leading-relaxed text-slate-800 sm:text-xl">
+            “Creé AllAtYou porque sé lo que es quedarse solo con el carro varado y no saber a quién llamar. Mi promesa es
+            simple: cuando nos escribas, te va a contestar una persona que conoce tu caso y que se queda contigo hasta que
+            el problema esté resuelto.”
+          </p>
+          <div className="flex items-center gap-3 border-t border-slate-100 pt-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 font-extrabold text-emerald-400">O</div>
+            <div className="text-sm">
+              <p className="font-bold text-slate-900">Oscar · Fundador de AllAtYou</p>
+              <p className="text-slate-500">Cali, Valle del Cauca</p>
+            </div>
           </div>
-          <div className="divide-y divide-slate-200 border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+        </div>
+        <div className="mx-auto mt-6 flex max-w-3xl items-center gap-4 rounded-2xl bg-emerald-950 p-5 text-white">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-800">
+            <ShieldCheck className="h-6 w-6 text-emerald-300" />
+          </div>
+          <p className="font-semibold">
+            <span className="block text-xs font-bold uppercase tracking-widest text-emerald-300">Garantía AllAtYou</span>
+            Sin permanencia. Si en tu primer mes no sientes el respaldo, cancelas y listo.
+          </p>
+        </div>
+      </section>
+
+      {/* 8. FAQ */}
+      <section className="bg-slate-50 px-5 py-16 sm:px-6">
+        <div className="mx-auto max-w-3xl">
+          <SectionHeading kicker="FAQ" title="Preguntas frecuentes" />
+          <div className="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             {FAQS.map((f) => (
               <FaqItem key={f.question} question={f.question} answer={f.answer} />
             ))}
@@ -622,23 +625,63 @@ export default function Assistance({ onBuy }: AssistanceProps) {
         </div>
       </section>
 
-      {/* 10. CTA FINAL PEGAJOSO EN MÓVIL */}
-      {showStickyCta && (
-        <div className="fixed bottom-0 inset-x-0 z-50 md:hidden bg-slate-950/95 backdrop-blur border-t border-slate-800 px-4 py-3 shadow-2xl">
-          <div className="flex items-center justify-between gap-3 max-w-md mx-auto">
-            <div>
-              <p className="text-[11px] font-semibold text-amber-300 uppercase tracking-wide">
-                Oferta de Navidad
-              </p>
-              <p className="text-sm font-extrabold text-white">
-                Desde $75.000/mes
-              </p>
-            </div>
+      {/* 9. EMPRESAS (B2B, aparte para no distraer) */}
+      <section className="px-5 py-12 sm:px-6">
+        <div className="mx-auto max-w-4xl">
+          <p className="mb-4 text-center text-xs font-bold uppercase tracking-widest text-slate-500">¿Empresa o inversionista?</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {B2B_PLANS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => handleBuy(p.id)}
+                className="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-emerald-400"
+              >
+                <div>
+                  <p className="font-bold text-slate-900">{p.name}</p>
+                  <p className="text-sm text-slate-500">
+                    <strong className="text-emerald-700">{p.price}</strong> {p.suffix}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{p.desc}</p>
+                </div>
+                <ArrowRight className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-emerald-600" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 10. CIERRE */}
+      <section className="relative overflow-hidden bg-slate-950 px-5 py-16 text-center text-white sm:px-6 sm:py-20">
+        <ChristmasLights />
+        <div className="relative mx-auto max-w-2xl">
+          <h2 className="mb-4 text-3xl font-black leading-tight sm:text-5xl">No esperes a quedarte varado para buscar ayuda.</h2>
+          <p className="mb-8 text-lg text-slate-400">
+            Precio de Navidad por <span className="font-bold tabular-nums text-amber-300">{countdownText}</span> más.
+          </p>
+          <a
+            href="#planes"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-8 py-4 text-lg font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:scale-[1.02] hover:bg-emerald-300"
+          >
+            Elegir mi plan <ArrowRight className="h-5 w-5" />
+          </a>
+        </div>
+      </section>
+
+      {/* BARRA FIJA MÓVIL: emergencia + planes */}
+      {showSticky && (
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-slate-950/95 px-3 py-3 shadow-2xl backdrop-blur md:hidden">
+          <div className="mx-auto flex max-w-md gap-2">
             <a
-              href="#precios"
-              className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm transition-colors shrink-0"
+              href={WA_EMERGENCY_LINK}
+              target="_blank"
+              rel="noreferrer"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white"
             >
-              Contratar
+              <Siren className="h-4 w-4" /> Estoy varado
+            </a>
+            <a href="#planes" className="flex flex-[1.3] items-center justify-center gap-1.5 rounded-xl bg-emerald-400 py-3 text-sm font-extrabold text-slate-950">
+              Planes desde $2.500/día
             </a>
           </div>
         </div>
@@ -647,201 +690,296 @@ export default function Assistance({ onBuy }: AssistanceProps) {
   );
 }
 
-function StepCard({
-  step,
-  icon,
-  title,
-  desc,
+/* ───────────────────────── Componentes de apoyo ───────────────────────── */
+
+/** Imagen con respaldo diseñado: si el archivo aún no existe, se ve un fondo con ícono en vez de una imagen rota. */
+function SceneImage({
+  src,
+  alt,
+  aspect,
+  fallbackIcon,
+  fallbackTone,
 }: {
-  step: string;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
+  src: string;
+  alt: string;
+  aspect: string;
+  fallbackIcon: React.ReactNode;
+  fallbackTone: string;
 }) {
+  const [failed, setFailed] = useState(false);
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="h-10 w-10 rounded-xl bg-emerald-100 flex items-center justify-center">
-          {icon}
+    <div className={`relative ${aspect} w-full overflow-hidden rounded-3xl bg-gradient-to-br ${fallbackTone} shadow-2xl ring-1 ring-white/10`}>
+      {!failed ? (
+        <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center" role="img" aria-label={alt}>
+          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.12),transparent_45%)]" />
+          <div aria-hidden className="absolute inset-0 opacity-20 [background-image:radial-gradient(rgba(255,255,255,0.6)_1px,transparent_1px)] [background-size:18px_18px]" />
+          <div className="relative flex h-32 w-32 items-center justify-center rounded-full bg-white/10 text-white/80 ring-8 ring-white/5">
+            {fallbackIcon}
+          </div>
         </div>
-        <span className="text-xs font-extrabold text-slate-400 uppercase tracking-wider">
-          Paso {step}
-        </span>
-      </div>
-      <h3 className="text-lg font-bold text-slate-900">{title}</h3>
-      <p className="text-sm text-slate-600 leading-relaxed">{desc}</p>
+      )}
     </div>
   );
 }
 
-function ServiceCard({
-  icon,
-  title,
-  desc,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-}) {
+/** Luces navideñas en CSS puro (decorativas). */
+function ChristmasLights() {
+  const colors = ["bg-amber-300", "bg-rose-400", "bg-emerald-300", "bg-sky-300"];
   return (
-    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex items-start gap-4">
-      <div className="bg-emerald-50 w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
-        {icon}
-      </div>
-      <div>
-        <h3 className="text-base font-bold text-slate-900 mb-1">{title}</h3>
-        <p className="text-slate-600 leading-relaxed text-xs sm:text-sm">{desc}</p>
-      </div>
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex justify-between px-4 opacity-70">
+      {Array.from({ length: 24 }).map((_, i) => (
+        <span
+          key={i}
+          className={`mt-2 h-2 w-2 rounded-full ${colors[i % colors.length]} animate-pulse shadow-[0_0_12px_currentColor]`}
+          style={{ animationDelay: `${(i % 6) * 0.25}s`, marginTop: i % 2 ? 10 : 4 }}
+        />
+      ))}
     </div>
   );
 }
 
-function PricingCard({
-  plan,
-  onBuy,
-}: {
-  plan: Plan;
-  onBuy: (planId: string) => void;
-}) {
-  if (plan.highlight) {
-    return (
-      <div className="relative bg-slate-950 text-white rounded-3xl border-2 border-amber-400 shadow-2xl shadow-slate-900/30 p-7 sm:p-8 flex flex-col">
-        {plan.badge && (
-          <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-gradient-to-r from-amber-300 to-yellow-200 text-slate-950 text-xs font-extrabold px-4 py-1.5 rounded-full shadow-lg">
-            {plan.badge}
+function HeroStat({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center">
+      <div className="mb-1 flex justify-center text-emerald-300">{icon}</div>
+      <p className="text-lg font-black leading-none sm:text-xl">{value}</p>
+      <p className="mt-1 text-[11px] leading-tight text-slate-400 sm:text-xs">{label}</p>
+    </div>
+  );
+}
+
+function TrustItem({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-emerald-600">{icon}</span>
+      {text}
+    </span>
+  );
+}
+
+function SectionHeading({ kicker, title, subtitle }: { kicker: string; title: string; subtitle?: string }) {
+  return (
+    <div className="mb-10 text-center sm:mb-12">
+      <span className="mb-3 inline-block rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-emerald-700">
+        {kicker}
+      </span>
+      <h2 className="mb-3 text-3xl font-black text-slate-900 sm:text-4xl">{title}</h2>
+      {subtitle && <p className="mx-auto max-w-2xl text-slate-600">{subtitle}</p>}
+    </div>
+  );
+}
+
+function RescueStep({ n, title, desc, time, highlight }: { n: number; title: string; desc: string; time: string; highlight?: boolean }) {
+  return (
+    <li className="relative">
+      <span
+        className={`absolute -left-[49px] flex h-9 w-9 items-center justify-center rounded-full text-sm font-black ring-4 ring-white ${
+          highlight ? "bg-emerald-500 text-white" : "bg-slate-900 text-emerald-300"
+        }`}
+      >
+        {n}
+      </span>
+      <div className={`rounded-2xl p-4 ${highlight ? "bg-emerald-50 ring-1 ring-emerald-200" : ""}`}>
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${highlight ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-600"}`}>
+            {time}
           </span>
-        )}
-        <div className="flex items-center gap-3 mb-5 mt-1">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
-            {plan.icon}
-          </div>
-          <h3 className="text-xl font-bold">{plan.name}</h3>
         </div>
-        <div className="mb-6">
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold text-emerald-400">{plan.price}</span>
-            <span className="text-sm text-slate-300 font-medium">{plan.priceSuffix}</span>
-            <span className="text-[10px] font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded">
-              COP
-            </span>
-          </div>
-          {plan.dailyPrice && (
-            <p className="text-xs font-semibold text-amber-300 mt-1">{plan.dailyPrice}</p>
-          )}
-        </div>
-        <ul className="space-y-2.5 mb-6 flex-1">
-          {plan.benefits.map((b, i) => (
-            <li key={i} className="flex items-start gap-2.5 text-sm text-slate-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              {b}
-            </li>
-          ))}
-        </ul>
-        {plan.isGiftable && (
-          <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-200 mb-3">
-            <Gift className="w-3.5 h-3.5" />
-            Regálalo a alguien que quieres
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => onBuy(plan.id)}
-          className="w-full py-3.5 rounded-xl bg-emerald-400 text-slate-950 font-extrabold hover:bg-emerald-300 transition-all shadow-lg cursor-pointer"
-        >
-          Contratar ahora
-        </button>
+        <p className="text-slate-600">{desc}</p>
       </div>
-    );
-  }
+    </li>
+  );
+}
 
+function ServiceChip({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
-    <div className="relative bg-white rounded-3xl border border-slate-200 shadow-sm hover:shadow-lg transition-all p-7 sm:p-8 flex flex-col">
-      {plan.badge && (
-        <span className="absolute -top-3.5 left-7 whitespace-nowrap bg-slate-900 text-white text-xs font-extrabold px-3.5 py-1 rounded-full shadow">
-          {plan.badge}
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-sm font-semibold text-slate-800">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">{icon}</span>
+      {label}
+    </div>
+  );
+}
+
+function CostCard({ title, amount, desc }: { title: string; amount: string; desc: string }) {
+  return (
+    <div className="rounded-3xl border border-rose-500/20 bg-rose-500/5 p-6">
+      <p className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-rose-300">
+        <AlertTriangle className="h-4 w-4" /> {title}
+      </p>
+      <p className="mb-2 text-2xl font-black text-white">{amount}</p>
+      <p className="text-sm text-slate-400">{desc}</p>
+    </div>
+  );
+}
+
+function PlanCard({ plan, onBuy }: { plan: Plan; onBuy: (id: string) => void }) {
+  const f = plan.featured;
+  return (
+    <div
+      className={`relative flex flex-col rounded-3xl p-7 ${
+        f ? "bg-slate-950 text-white shadow-2xl shadow-emerald-900/20 ring-2 ring-amber-300 lg:-my-4 lg:py-11" : "border border-slate-200 bg-white"
+      }`}
+    >
+      {f && (
+        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-300 px-4 py-1 text-xs font-extrabold text-slate-950 shadow">
+          🎄 El favorito de Navidad
         </span>
       )}
-      <div className="flex items-center gap-3 mb-5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+      <div className="mb-4 flex items-center gap-3">
+        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${f ? "bg-amber-300/15 text-amber-300" : "bg-emerald-50 text-emerald-600"}`}>
           {plan.icon}
-        </div>
-        <h3 className="text-lg font-bold text-slate-900">{plan.name}</h3>
+        </span>
+        <h3 className="text-xl font-extrabold">{plan.shortName}</h3>
       </div>
-      <div className="mb-6">
-        <div className="flex items-baseline gap-2">
-          <span className="text-4xl font-extrabold text-slate-900">{plan.price}</span>
-          <span className="text-sm text-slate-500 font-medium leading-tight">{plan.priceSuffix}</span>
-          <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-            COP
-          </span>
-        </div>
-        {plan.dailyPrice && (
-          <p className="text-xs font-semibold text-emerald-700 mt-1">{plan.dailyPrice}</p>
-        )}
+      <p className={`mb-5 text-sm ${f ? "text-slate-300" : "text-slate-600"}`}>{plan.tagline}</p>
+
+      <div className="mb-1 flex items-baseline gap-1">
+        <span className={`text-5xl font-black tracking-tight ${f ? "text-emerald-400" : "text-slate-900"}`}>{plan.daily}</span>
+        <span className={`text-sm font-semibold ${f ? "text-slate-300" : "text-slate-500"}`}>/ día</span>
       </div>
-      <ul className="space-y-2.5 mb-6 flex-1">
-        {plan.benefits.map((b, i) => (
-          <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            {b}
+      <p className={`mb-6 text-sm ${f ? "text-slate-400" : "text-slate-500"}`}>{formatCop(plan.price)} al mes · sin permanencia</p>
+
+      {plan.includesPrevious && <p className={`mb-3 text-sm font-bold ${f ? "text-amber-300" : "text-emerald-700"}`}>{plan.includesPrevious}</p>}
+      <ul className="mb-8 flex-1 space-y-2.5">
+        {plan.highlights.map((h) => (
+          <li key={h} className="flex items-start gap-2.5 text-sm">
+            <Check className={`mt-0.5 h-4 w-4 shrink-0 ${f ? "text-emerald-400" : "text-emerald-600"}`} />
+            <span className={f ? "text-slate-200" : "text-slate-700"}>{h}</span>
           </li>
         ))}
       </ul>
-      {plan.isGiftable && (
-        <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-700 mb-3">
-          <Gift className="w-3.5 h-3.5" />
-          Regálalo a alguien que quieres
-        </p>
-      )}
+
       <button
         type="button"
         onClick={() => onBuy(plan.id)}
-        className="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition-all cursor-pointer"
+        className={`w-full rounded-2xl py-4 text-base font-extrabold transition-all hover:scale-[1.02] ${
+          f ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300" : "bg-slate-900 text-white hover:bg-slate-800"
+        }`}
       >
-        Contratar ahora
+        Contratar {plan.shortName}
+      </button>
+      <button
+        type="button"
+        onClick={() => onBuy(plan.id)}
+        className={`mt-3 inline-flex items-center justify-center gap-1.5 text-sm font-semibold ${f ? "text-amber-300 hover:text-amber-200" : "text-rose-600 hover:text-rose-500"}`}
+      >
+        <Gift className="h-4 w-4" /> Regalárselo a alguien
       </button>
     </div>
   );
 }
 
-function CompactB2BCard({
-  plan,
-  onBuy,
-}: {
-  plan: Plan;
-  onBuy: (planId: string) => void;
-}) {
+function ComparisonTable({ onBuy }: { onBuy: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 flex flex-col justify-between gap-4">
-      <div>
-        <div className="flex items-center gap-2.5 mb-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-            {plan.icon}
-          </div>
-          <div>
-            <h4 className="font-bold text-slate-900 text-base leading-tight">{plan.name}</h4>
-            <p className="text-sm font-extrabold text-emerald-700">
-              {plan.price}{" "}
-              <span className="text-xs font-medium text-slate-500">{plan.priceSuffix}</span>
-            </p>
-          </div>
-        </div>
-        <ul className="space-y-1.5 mt-3">
-          {plan.benefits.map((b, i) => (
-            <li key={i} className="flex items-start gap-2 text-xs text-slate-600">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              {b}
-            </li>
-          ))}
-        </ul>
-      </div>
+    <div className="mt-14">
       <button
         type="button"
-        onClick={() => onBuy(plan.id)}
-        className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors cursor-pointer"
+        onClick={() => setOpen(!open)}
+        className="mx-auto flex items-center gap-2 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-800 transition-colors hover:border-emerald-400"
       >
-        Contratar ahora
+        {open ? "Ocultar" : "Ver"} la comparación completa
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
+      {open && (
+        <div className="mt-6 overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className="p-4 text-left font-semibold text-slate-500">Incluye</th>
+                {PLANS.map((p) => (
+                  <th key={p.id} className={`p-4 text-center ${p.featured ? "bg-slate-950 text-white" : "text-slate-900"}`}>
+                    <span className="block text-base font-extrabold">{p.shortName}</span>
+                    <span className={`text-xs font-semibold ${p.featured ? "text-emerald-400" : "text-slate-500"}`}>{formatCop(p.price)}/mes</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON.map((g) => (
+                <ComparisonGroup key={g.group} group={g} />
+              ))}
+              <tr>
+                <td className="p-4" />
+                {PLANS.map((p) => (
+                  <td key={p.id} className={`p-4 text-center ${p.featured ? "bg-slate-950" : ""}`}>
+                    <button
+                      type="button"
+                      onClick={() => onBuy(p.id)}
+                      className={`rounded-xl px-4 py-2.5 text-xs font-extrabold ${p.featured ? "bg-emerald-400 text-slate-950" : "bg-slate-900 text-white"}`}
+                    >
+                      Contratar
+                    </button>
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ComparisonGroup({ group }: { group: (typeof COMPARISON)[number] }) {
+  return (
+    <>
+      <tr className="bg-slate-50">
+        <td colSpan={4} className="px-4 py-2 text-xs font-bold uppercase tracking-widest text-slate-500">
+          {group.group}
+        </td>
+      </tr>
+      {group.rows.map((r) => (
+        <tr key={r.label} className="border-b border-slate-100">
+          <td className="p-4 text-slate-700">{r.label}</td>
+          {r.cells.map((c, i) => {
+            const featured = PLANS[i].featured;
+            return (
+              <td key={i} className={`p-4 text-center ${featured ? "bg-slate-950 text-white" : ""}`}>
+                {c === true ? (
+                  <Check className={`mx-auto h-5 w-5 ${featured ? "text-emerald-400" : "text-emerald-600"}`} />
+                ) : c === false ? (
+                  <Minus className="mx-auto h-4 w-4 text-slate-300" />
+                ) : (
+                  <span className={`text-xs font-semibold ${featured ? "text-emerald-300" : "text-slate-700"}`}>{c}</span>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function GiftStep({ n, text }: { n: number; text: string }) {
+  return (
+    <li className="flex items-start gap-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-300 text-sm font-black text-slate-950">{n}</span>
+      <span className="pt-0.5">{text}</span>
+    </li>
+  );
+}
+
+/** Tarjeta de regalo ilustrativa (muestra cómo se ve el detalle; no es un comprobante). */
+function GiftCard() {
+  return (
+    <div className="absolute -bottom-6 -left-2 w-64 rotate-[-4deg] rounded-2xl bg-gradient-to-br from-amber-200 to-amber-400 p-4 text-slate-950 shadow-2xl sm:-left-8">
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-xs font-black uppercase tracking-widest">Tarjeta de regalo</span>
+        <Gift className="h-5 w-5" />
+      </div>
+      <p className="text-xl font-black leading-tight">Asistencia VIP</p>
+      <p className="mb-3 text-xs font-semibold opacity-80">1 mes de respaldo 24/7</p>
+      <div className="flex items-center justify-between border-t border-slate-950/20 pt-2 text-xs font-semibold">
+        <span>Para: Mamá ❤️</span>
+        <span className="flex items-center gap-1">
+          <ShieldCheck className="h-3 w-3" /> AllAtYou
+        </span>
+      </div>
     </div>
   );
 }
@@ -849,24 +987,17 @@ function CompactB2BCard({
 function FaqItem({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="bg-white">
+    <div>
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 sm:px-6 sm:py-5"
       >
-        <span className="font-semibold text-slate-900 text-sm sm:text-base">{question}</span>
-        <ChevronDown
-          className={`w-5 h-5 text-emerald-600 shrink-0 transition-transform duration-300 ${
-            open ? "rotate-180" : ""
-          }`}
-        />
+        <span className="text-sm font-semibold text-slate-900 sm:text-base">{question}</span>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-emerald-600 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
-        <div className="px-5 sm:px-6 pb-5">
-          <p className="text-slate-600 text-sm leading-relaxed">{answer}</p>
-        </div>
-      )}
+      {open && <p className="px-5 pb-5 text-sm leading-relaxed text-slate-600 sm:px-6">{answer}</p>}
     </div>
   );
 }

@@ -15,17 +15,17 @@ export const ASSISTANCE_PLANS: Record<string, { name: string; amount: number; be
   sos: {
     name: "Plan SOS / Asistencia en Vía",
     amount: 75000,
-    benefits: ["Atención presencial en carretera", "Asistencia en choque", "Revisión de multas", "Asistencia de grúa", "Paso de corriente", "Cambio de llanta", "Apertura de puertas"],
+    benefits: ["Línea de WhatsApp 24/7 atendida por una persona", "Llegamos en menos de 45 min (Cali y área metropolitana)", "Atención presencial en carretera", "Paso de corriente, cambio de llanta y apertura de puertas", "Apoyo en choque o accidente", "Revisión de multas", "Gestión de grúa (pagas solo la distancia)"],
   },
   basico: {
     name: "Plan Básico / Preventivo",
     amount: 180000,
-    benefits: ["Revisión semanal de multas", "Recordatorios automáticos de legales", "1 lavada sencilla", "Atención presencial en carretera", "Apoyo en accidentes", "Gestión de reparaciones"],
+    benefits: ["Todo lo del Plan SOS", "Revisión semanal de multas", "Recordatorios de SOAT y Tecnomecánica", "Gestión de reparaciones con talleres aliados", "1 lavada sencilla al mes"],
   },
   vip: {
     name: "Asistencia VIP",
     amount: 375000,
-    benefits: ["4 lavadas al mes (1 detallada)", "Revisión de multas", "Recordatorio de SOAT y Tecnomecánica", "Calibración de ruedas", "Alineación y balanceo (cada 4 meses)", "Revisión de niveles de aceite", "Revisión de amortiguación y ruidos", "Asistencia de grúa"],
+    benefits: ["Todo lo del Plan Básico", "Grúa incluida dentro de la ciudad", "4 lavadas al mes (1 detallada)", "Alineación y balanceo cada 4 meses", "Revisión de aceite, amortiguación y ruidos", "Calibración de ruedas"],
   },
 };
 
