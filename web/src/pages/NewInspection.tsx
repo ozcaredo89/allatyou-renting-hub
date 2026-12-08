@@ -4,6 +4,7 @@ import { ensureBasicAuth } from "../lib/auth";
 import { compressImage } from "../utils/compressImage";
 import { formatDuration } from "../utils/formatDuration";
 import VehicleDamage3DMapper, { type VehicleDamagePoint } from "../components/VehicleDamage3DMapper";
+import PwaInstallBanner from "../components/PwaInstallBanner";
 import { Camera, X, Check, Plus, Image as ImageIcon, Gauge, Fuel, Share2, CheckCircle2, RotateCcw, ArrowRight, Timer, Car, Save, Users, Play, Pause, AlertCircle, Search, Wrench, Zap, Droplets, AlertTriangle, Activity, Cpu } from "lucide-react";
 import {
   OIL_LEVEL_OPTIONS,
@@ -754,6 +755,8 @@ export default function NewInspection() {
           }
         }}
       />
+
+      <PwaInstallBanner />
 
       <div className="mx-auto max-w-2xl bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
         {/* HEADER */}
