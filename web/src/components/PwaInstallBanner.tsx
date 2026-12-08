@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Download, EllipsisVertical, Share, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
+
+type PwaWindow = Window & { __aayInstallPrompt?: BeforeInstallPromptEvent | null };
 
 const DISMISS_KEY = "aay_pwa_banner_dismissed";
 
@@ -22,12 +24,22 @@ function isIosDevice(): boolean {
   return /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 }
 
+function isAndroidDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  return /android/i.test(window.navigator.userAgent);
+}
+
 /**
- * Banner discreto para instalar la PWA "Inspección AAY" desde el navegador móvil.
- * Se oculta automáticamente si ya está instalada (modo standalone) o si el usuario lo descarta.
+ * Banner para instalar la PWA "Inspección AAY" desde el navegador móvil.
+ * El evento `beforeinstallprompt` se captura globalmente en main.tsx (se dispara una sola vez al cargar),
+ * así el botón funciona aunque el usuario llegue a esta ruta desde /login u otra pantalla.
+ * Si el navegador no ofrece el prompt, se muestran instrucciones manuales (Android / iPhone).
+ * Se oculta si ya está instalada (modo standalone) o si el usuario lo descarta.
  */
 export default function PwaInstallBanner() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => (typeof window === "undefined" ? null : (window as PwaWindow).__aayInstallPrompt ?? null)
+  );
   const [dismissed, setDismissed] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem(DISMISS_KEY) === "1";
@@ -37,13 +49,13 @@ export default function PwaInstallBanner() {
   });
   const [standalone] = useState<boolean>(() => isStandaloneMode());
   const [isIos] = useState<boolean>(() => isIosDevice());
+  const [isAndroid] = useState<boolean>(() => isAndroidDevice());
 
   useEffect(() => {
     if (standalone || dismissed) return;
 
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    const syncPrompt = () => {
+      setDeferredPrompt((window as PwaWindow).__aayInstallPrompt ?? null);
     };
 
     const handleInstalled = () => {
@@ -51,16 +63,18 @@ export default function PwaInstallBanner() {
       setDismissed(true);
     };
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    syncPrompt();
+    window.addEventListener("aay-installprompt", syncPrompt);
     window.addEventListener("appinstalled", handleInstalled);
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("aay-installprompt", syncPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
     };
   }, [standalone, dismissed]);
 
   if (standalone || dismissed) return null;
-  if (!deferredPrompt && !isIos) return null;
+  // En escritorio solo mostramos el banner si el navegador ofrece el prompt nativo
+  if (!deferredPrompt && !isIos && !isAndroid) return null;
 
   const handleDismiss = () => {
     setDismissed(true);
@@ -75,9 +89,10 @@ export default function PwaInstallBanner() {
     if (!deferredPrompt) return;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") {
-      setDeferredPrompt(null);
-    }
+    // El prompt solo puede usarse una vez
+    (window as PwaWindow).__aayInstallPrompt = null;
+    setDeferredPrompt(null);
+    if (outcome === "accepted") setDismissed(true);
   };
 
   return (
@@ -90,13 +105,21 @@ export default function PwaInstallBanner() {
           <p className="text-xs text-slate-300">
             Instálala en tu celular para abrir esta pantalla en 1 toque.
           </p>
-        ) : (
+        ) : isIos ? (
           <p className="text-xs text-slate-300 flex items-center gap-1 flex-wrap">
-            <span>Instálala en tu iPhone: toca</span>
+            <span>Instálala en tu iPhone desde Safari: toca</span>
             <span className="inline-flex items-center gap-0.5 font-semibold text-white">
               <Share className="w-3.5 h-3.5 text-emerald-400" /> Compartir
             </span>
             <span>→ «Agregar a inicio».</span>
+          </p>
+        ) : (
+          <p className="text-xs text-slate-300 flex items-center gap-1 flex-wrap">
+            <span>Instálala desde Chrome: toca el menú</span>
+            <span className="inline-flex items-center gap-0.5 font-semibold text-white">
+              <EllipsisVertical className="w-3.5 h-3.5 text-emerald-400" />
+            </span>
+            <span>→ «Instalar app» o «Agregar a pantalla principal».</span>
           </p>
         )}
       </div>
