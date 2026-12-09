@@ -38,16 +38,41 @@ function Shell({ children }: { children: ReactNode }) {
 
 export default function MileageEvidence() {
   const { token } = useParams();
+  const draftKey = token ? `km_draft_${token}` : null;
   const [info, setInfo] = useState<Info | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mileage, setMileage] = useState("");
-  const [fuel, setFuel] = useState<string>("");
+  const [mileage, setMileage] = useState(() => {
+    try {
+      const raw = draftKey ? sessionStorage.getItem(draftKey) : null;
+      return raw ? String(JSON.parse(raw).mileage || "") : "";
+    } catch {
+      return "";
+    }
+  });
+  const [fuel, setFuel] = useState<string>(() => {
+    try {
+      const raw = draftKey ? sessionStorage.getItem(draftKey) : null;
+      return raw ? String(JSON.parse(raw).fuel || "") : "";
+    } catch {
+      return "";
+    }
+  });
   const [photo, setPhoto] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+
+  // Persistir borrador por si el navegador móvil recarga la pestaña al volver de la cámara
+  useEffect(() => {
+    if (!draftKey || done) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ mileage, fuel }));
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+  }, [draftKey, mileage, fuel, done]);
 
   useEffect(() => {
     fetch(`${API}/public/mileage-evidence/${token}`)
@@ -77,7 +102,7 @@ export default function MileageEvidence() {
     if (!km) return setError("Digita el kilometraje que marca el tablero.");
     if (kmTooLow) return setError(`El kilometraje debe ser mayor al anterior (${fmt(prev!)} km).`);
     if (!fuel) return setError("Selecciona el nivel de gasolina.");
-    if (!photo) return setError("Toma la foto del tablero con la cámara.");
+    if (!photo) return setError("Toma la foto del tablero o elígela de tu galería.");
 
     setSending(true);
     try {
@@ -91,6 +116,9 @@ export default function MileageEvidence() {
       if (!r.ok) {
         if (d.previous_mileage_km != null && info) setInfo({ ...info, previous_mileage_km: d.previous_mileage_km });
         throw new Error(d.error || "No se pudo enviar la evidencia.");
+      }
+      if (draftKey) {
+        try { sessionStorage.removeItem(draftKey); } catch { /* noop */ }
       }
       setDone(true);
     } catch (e) {
@@ -197,12 +225,11 @@ export default function MileageEvidence() {
           <label className="flex items-center gap-2 text-sm font-bold text-slate-700 mb-2">
             <Camera className="w-4 h-4 text-slate-600" /> Foto del tablero (km y gasolina)
           </label>
-          {/* Cámara trasera del celular; se puede retomar las veces que haga falta */}
+          {/* Sin capture="environment" para permitir cámara o galería y evitar recargas en Android/WhatsApp */}
           <input
             ref={fileRef}
             type="file"
             accept="image/*"
-            capture="environment"
             className="hidden"
             onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }}
           />
@@ -214,7 +241,7 @@ export default function MileageEvidence() {
                 onClick={() => fileRef.current?.click()}
                 className="w-full flex items-center justify-center gap-2 border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold rounded-xl py-3 text-sm"
               >
-                <RotateCcw className="w-4 h-4" /> Tomar otra foto
+                <RotateCcw className="w-4 h-4" /> Elegir otra foto
               </button>
             </div>
           ) : (
@@ -224,7 +251,7 @@ export default function MileageEvidence() {
               className="w-full flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-8 text-slate-500 hover:bg-slate-50"
             >
               <Camera className="w-8 h-8" />
-              <span className="text-sm font-bold">Toca para abrir la cámara</span>
+              <span className="text-sm font-bold">Toca para tomar o subir foto</span>
             </button>
           )}
           <p className="text-[11px] text-slate-400 mt-1">Que se vean claramente el kilometraje y la aguja de gasolina.</p>
