@@ -11,6 +11,7 @@ import { GlobalOilReport } from "../components/GlobalOilReport";
 import GlobalMileageReport from "../components/GlobalMileageReport";
 import { generateDebitNotePDF } from "../utils/debitNotePdf";
 import { DriverModal } from "../components/DriverModal";
+import { OilChangeKmModal } from "../components/OilChangeKmModal";
 import type { Driver } from "../types/driver";
 
 const API = (import.meta.env.VITE_API_URL as string).replace(/\/+$/, "");
@@ -342,6 +343,7 @@ export default function AdminVehicles() {
   // --- ESTADOS PARA GASTOS E HISTORIAL (NUEVO) ---
   const [vehicleExpenses, setVehicleExpenses] = useState<any[]>([]);
   const [vehicleMileage, setVehicleMileage] = useState<any[]>([]); // Historial Kilometraje
+  const [oilKmTarget, setOilKmTarget] = useState<{ plate: string; date: string } | null>(null); // km desconocido del aceite (Issue #123)
   const [loadingExpenses, setLoadingExpenses] = useState(false);
   const [viewingHistory, setViewingHistory] = useState<{ plate: string; category: 'Mantenimiento' | 'Cambio de aceite' | 'Kilometraje' | 'Hotspots' } | null>(null);
   const [viewingExpenseDetail, setViewingExpenseDetail] = useState<any | null>(null);
@@ -875,6 +877,14 @@ export default function AdminVehicles() {
 
   return (
     <div className="h-full flex flex-col p-6 bg-slate-50">
+      {oilKmTarget && (
+        <OilChangeKmModal
+          plate={oilKmTarget.plate}
+          date={oilKmTarget.date}
+          onClose={() => setOilKmTarget(null)}
+          onSaved={() => { setOilKmTarget(null); loadData(); }}
+        />
+      )}
       {cancelLeasingTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
@@ -1339,7 +1349,18 @@ export default function AdminVehicles() {
                             return (
                               <div className="inline-flex flex-col items-center gap-0.5" title={oil.tooltip}>
                                 <span className={`inline-block px-2 py-0.5 rounded text-[11px] ${oil.color}`}>{oil.label}</span>
-                                {oil.sub && <span className={`text-[10px] font-semibold whitespace-nowrap ${v.oil_status?.last_oil_km == null ? "px-1.5 rounded bg-amber-100 text-amber-700" : "text-slate-500"}`}>{oil.sub}</span>}
+                                {oil.sub && v.oil_status?.last_oil_km == null && v.oil_status?.last_oil_change_date ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setOilKmTarget({ plate: v.plate, date: v.oil_status!.last_oil_change_date! })}
+                                    title="Registrar el km de ese cambio de aceite"
+                                    className="text-[10px] font-semibold whitespace-nowrap px-1.5 rounded bg-amber-100 text-amber-700 hover:bg-amber-200 underline decoration-dotted"
+                                  >
+                                    {oil.sub} · registrar
+                                  </button>
+                                ) : oil.sub && (
+                                  <span className="text-[10px] font-semibold whitespace-nowrap text-slate-500">{oil.sub}</span>
+                                )}
                                 {oil.pct != null && (
                                   <span className="block w-16 h-1 rounded-full bg-slate-200 overflow-hidden">
                                     <span

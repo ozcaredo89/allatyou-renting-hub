@@ -450,6 +450,58 @@ r.post("/:plate/mileage", async (req: Request, res: Response) => {
   }
 });
 
+// POST /vehicles/:plate/oil-change-km — km del último cambio de aceite cuando quedó "km desconocido" (Issue #123).
+// Se guarda como lectura manual del día del cambio (mediodía Colombia), igual que al registrar el gasto en /expenses.
+r.post("/:plate/oil-change-km", async (req: Request, res: Response) => {
+  try {
+    const plate = String(req.params.plate).toUpperCase();
+    const date = String(req.body?.date || "");
+    const km = Math.round(Number(req.body?.mileage_km));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida (YYYY-MM-DD)." });
+    if (!isFinite(km) || km <= 0) return res.status(400).json({ error: "Digita un kilometraje válido." });
+
+    // Debe existir un gasto de cambio de aceite de la placa en esa fecha
+    const { data: oilRows, error: oilErr } = await supabase
+      .from("expenses")
+      .select("id, expense_vehicles!inner(plate)")
+      .eq("category", "Cambio de aceite")
+      .eq("date", date)
+      .eq("expense_vehicles.plate", plate)
+      .limit(1);
+    if (oilErr) return res.status(500).json({ error: oilErr.message });
+    const oilExp = oilRows?.[0];
+    if (!oilExp) return res.status(404).json({ error: `No hay cambio de aceite de ${plate} el ${date}.` });
+
+    const recordedAt = `${date}T17:00:00Z`;
+    // Misma regla que /expenses (Issue #85): mayor que la última lectura manual anterior a esa fecha
+    const { data: prevRows, error: prevErr } = await supabase
+      .from("vehicle_mileage_logs")
+      .select("mileage_km, recorded_at")
+      .eq("plate", plate)
+      .eq("source", "manual")
+      .lt("recorded_at", recordedAt)
+      .order("recorded_at", { ascending: false })
+      .limit(1);
+    if (prevErr) return res.status(500).json({ error: prevErr.message });
+    const prev = prevRows?.[0];
+    if (prev && km <= Number(prev.mileage_km)) {
+      return res.status(400).json({
+        error: `El kilometraje del cambio de aceite (${km.toLocaleString("es-CO")} km) debe ser mayor que la última lectura de ${plate} (${Number(prev.mileage_km).toLocaleString("es-CO")} km el ${String(prev.recorded_at).slice(0, 10)}).`,
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("vehicle_mileage_logs")
+      .insert({ plate, mileage_km: km, recorded_at: recordedAt, source: "manual", notes: `Cambio de aceite (gasto #${oilExp.id})` })
+      .select()
+      .single();
+    if (error) return res.status(500).json({ error: error.message });
+    return res.status(201).json(data);
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Error guardando el km del cambio de aceite" });
+  }
+});
+
 // ==========================================
 // TOP 3 PARKING HOTSPOTS (GPS Intelligence)
 // ==========================================
