@@ -873,6 +873,7 @@ export default function AdminAudits() {
     const [rankingMode, setRankingMode] = useState<"cost" | "frequency">("cost");
     const [selectedPlates, setSelectedPlates] = useState<string[]>([]);
     const [filteredDailyExpenses, setFilteredDailyExpenses] = useState<DailyExpense[] | null>(null);
+    const [filteredExpensesHistory, setFilteredExpensesHistory] = useState<{ month: string; total: number }[] | null>(null);
     const [isLoadingHeatmap, setIsLoadingHeatmap] = useState(false);
     const [showAlerts, setShowAlerts] = useState<boolean>(() => {
         try {
@@ -896,6 +897,7 @@ export default function AdminAudits() {
         if (selectedPlates.length === 0) {
             activeHeatmapRequestId.current++;
             setFilteredDailyExpenses(null);
+            setFilteredExpensesHistory(null);
             setIsLoadingHeatmap(false);
             return;
         }
@@ -913,6 +915,7 @@ export default function AdminAudits() {
             .then((data) => {
                 if (reqId !== activeHeatmapRequestId.current) return;
                 setFilteredDailyExpenses(data.daily_expenses || []);
+                setFilteredExpensesHistory(data.expenses_history || []);
             })
             .catch((err) => {
                 console.error(err);
@@ -1175,21 +1178,35 @@ export default function AdminAudits() {
                     {/* HISTÓRICO DE GASTOS CON SCROLL Y VALORES VISIBLES */}
                     <div className="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-100 relative">
                         <div className="absolute top-0 left-0 w-32 h-32 bg-indigo-100 rounded-full blur-3xl opacity-50 -translate-y-1/2 -translate-x-1/2 pointer-events-none" />
-                        <div className="flex items-center justify-between gap-4 mb-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                                 <TrendingDown className="w-6 h-6 text-indigo-400" />
                                 Histórico de Gastos
                             </h2>
-                            <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-3 py-1 rounded-full">{historyPeriodLabel}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {selectedPlates.length > 0 && (
+                                    <span className="text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1 rounded-full font-mono">
+                                        {selectedPlates.length === 1
+                                            ? `Placa: ${selectedPlates[0]}`
+                                            : `${selectedPlates.length} placas: ${selectedPlates.slice(0, 2).join(", ")}${selectedPlates.length > 2 ? ` +${selectedPlates.length - 2}` : ""}`}
+                                    </span>
+                                )}
+                                <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-3 py-1 rounded-full">{historyPeriodLabel}</span>
+                            </div>
                         </div>
                         <p className="text-xs text-slate-400 mb-6">
-                            Evolución mensual de egresos. Desplaza horizontalmente para comparar todos los meses o posa el cursor para ver el monto exacto.
+                            {selectedPlates.length > 0
+                                ? "Evolución mensual de egresos prorrateados para las placas seleccionadas. Desplaza horizontalmente o posa el cursor para ver el monto exacto."
+                                : "Evolución mensual de egresos. Desplaza horizontalmente para comparar todos los meses o posa el cursor para ver el monto exacto."}
                         </p>
 
-                        <div className="overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300">
+                        <div className={`overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300 transition-opacity ${isLoadingHeatmap && selectedPlates.length > 0 ? "opacity-50" : ""}`}>
                             <div className="min-w-[650px] sm:min-w-[740px] h-72 flex items-end gap-2.5 sm:gap-3.5 pt-12 pb-4 border-b border-slate-100">
                                 {(() => {
-                                    const history = dashboard.expenses_history || [];
+                                    const history =
+                                        selectedPlates.length > 0 && filteredExpensesHistory !== null
+                                            ? filteredExpensesHistory
+                                            : (dashboard.expenses_history || []);
                                     if (history.length === 0) return <p className="text-slate-500 text-center w-full pb-10">No hay datos suficientes para graficar</p>;
                                     
                                     const maxTotal = Math.max(...history.map(h => h.total));

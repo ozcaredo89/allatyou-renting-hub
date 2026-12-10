@@ -87,6 +87,40 @@ function getAuditDateBounds(yearQuery: string | null): { fromDate: string; toDat
     };
 }
 
+// Helper compartido para inicializar los buckets mensuales del histórico de gastos
+function buildMonthlyHistoryBuckets(yearQuery: string | null): {
+    historyMap: Record<string, { label: string; total: number }>;
+    historyKeys: string[];
+} {
+    const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    const historyMap: Record<string, { label: string; total: number }> = {};
+    const historyKeys: string[] = [];
+
+    if (yearQuery && /^\d{4}$/.test(yearQuery)) {
+        // Si es un año específico, mostrar los 12 meses de ese año
+        const yr = parseInt(yearQuery, 10);
+        for (let m = 0; m < 12; m++) {
+            const key = `${yr}-${String(m + 1).padStart(2, '0')}`;
+            const label = `${monthNames[m]} ${yr}`;
+            historyKeys.push(key);
+            historyMap[key] = { label, total: 0 };
+        }
+    } else {
+        // Últimos 12 meses
+        for (let i = 11; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(1); // FIX: prevent month skipping on the 31st
+            d.setMonth(d.getMonth() - i);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+            historyKeys.push(key);
+            historyMap[key] = { label, total: 0 };
+        }
+    }
+
+    return { historyMap, historyKeys };
+}
+
 // ==========================================
 // 3. OBTENER DATOS DEL DASHBOARD DE AUDITORÍA
 // ==========================================
@@ -277,31 +311,7 @@ r.get("/dashboard", async (req: Request, res: Response) => {
             .slice(0, 8);
 
         // --- D. HISTÓRICO DE GASTOS (POR MESES DEL PERÍODO) ---
-        const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-        const historyMap: Record<string, { label: string; total: number }> = {};
-        const historyKeys: string[] = [];
-
-        if (yearQuery && /^\d{4}$/.test(yearQuery)) {
-            // Si es un año específico, mostrar los 12 meses de ese año
-            const yr = parseInt(yearQuery, 10);
-            for (let m = 0; m < 12; m++) {
-                const key = `${yr}-${String(m + 1).padStart(2, '0')}`;
-                const label = `${monthNames[m]} ${yr}`;
-                historyKeys.push(key);
-                historyMap[key] = { label, total: 0 };
-            }
-        } else {
-            // Últimos 12 meses
-            for (let i = 11; i >= 0; i--) {
-                const d = new Date();
-                d.setDate(1); // FIX: prevent month skipping on the 31st
-                d.setMonth(d.getMonth() - i);
-                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                const label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
-                historyKeys.push(key);
-                historyMap[key] = { label, total: 0 };
-            }
-        }
+        const { historyMap, historyKeys } = buildMonthlyHistoryBuckets(yearQuery);
 
         (expenses || []).forEach(e => {
             if (!e.date) return;
@@ -372,6 +382,7 @@ r.get("/heatmap", async (req: Request, res: Response) => {
         const { fromDate, toDate } = getAuditDateBounds(yearQuery);
         const PAGE_SIZE = 1000;
         const dailyExpensesMap: Record<string, { total: number; count: number }> = {};
+        const { historyMap, historyKeys } = buildMonthlyHistoryBuckets(yearQuery);
 
         if (platesList.length > 0) {
             let baseQ = supabase
@@ -421,6 +432,11 @@ r.get("/heatmap", async (req: Request, res: Response) => {
                 }
                 dailyExpensesMap[dayKey].total += shareSum;
                 dailyExpensesMap[dayKey].count += 1;
+
+                const monthKey = String(e.date).substring(0, 7);
+                if (historyMap[monthKey]) {
+                    historyMap[monthKey].total += shareSum;
+                }
             });
         } else {
             let baseQ = supabase
@@ -464,6 +480,11 @@ r.get("/heatmap", async (req: Request, res: Response) => {
                 }
                 dailyExpensesMap[dayKey].total += Number(e.total_amount) || 0;
                 dailyExpensesMap[dayKey].count += 1;
+
+                const monthKey = String(e.date).substring(0, 7);
+                if (historyMap[monthKey]) {
+                    historyMap[monthKey].total += Number(e.total_amount) || 0;
+                }
             });
         }
 
@@ -473,7 +494,15 @@ r.get("/heatmap", async (req: Request, res: Response) => {
             count: val.count
         }));
 
-        return res.json({ daily_expenses: dailyExpenses });
+        const expensesHistory = historyKeys.map(key => ({
+            month: historyMap[key]!.label,
+            total: historyMap[key]!.total
+        }));
+
+        return res.json({
+            daily_expenses: dailyExpenses,
+            expenses_history: expensesHistory
+        });
     } catch (err: any) {
         return res.status(500).json({ error: err.message });
     }
