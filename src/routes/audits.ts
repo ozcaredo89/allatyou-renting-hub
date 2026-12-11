@@ -382,7 +382,7 @@ r.get("/heatmap", async (req: Request, res: Response) => {
         const { fromDate, toDate } = getAuditDateBounds(yearQuery);
         const PAGE_SIZE = 1000;
         const dailyExpensesMap: Record<string, { total: number; count: number }> = {};
-        const { historyMap, historyKeys } = buildMonthlyHistoryBuckets(yearQuery);
+        const monthlyBuckets = platesList.length > 0 ? buildMonthlyHistoryBuckets(yearQuery) : null;
 
         if (platesList.length > 0) {
             let baseQ = supabase
@@ -434,8 +434,8 @@ r.get("/heatmap", async (req: Request, res: Response) => {
                 dailyExpensesMap[dayKey].count += 1;
 
                 const monthKey = String(e.date).substring(0, 7);
-                if (historyMap[monthKey]) {
-                    historyMap[monthKey].total += shareSum;
+                if (monthlyBuckets && monthlyBuckets.historyMap[monthKey]) {
+                    monthlyBuckets.historyMap[monthKey].total += shareSum;
                 }
             });
         } else {
@@ -480,11 +480,6 @@ r.get("/heatmap", async (req: Request, res: Response) => {
                 }
                 dailyExpensesMap[dayKey].total += Number(e.total_amount) || 0;
                 dailyExpensesMap[dayKey].count += 1;
-
-                const monthKey = String(e.date).substring(0, 7);
-                if (historyMap[monthKey]) {
-                    historyMap[monthKey].total += Number(e.total_amount) || 0;
-                }
             });
         }
 
@@ -494,15 +489,18 @@ r.get("/heatmap", async (req: Request, res: Response) => {
             count: val.count
         }));
 
-        const expensesHistory = historyKeys.map(key => ({
-            month: historyMap[key]!.label,
-            total: historyMap[key]!.total
-        }));
+        if (monthlyBuckets) {
+            const expensesHistory = monthlyBuckets.historyKeys.map(key => ({
+                month: monthlyBuckets.historyMap[key]!.label,
+                total: monthlyBuckets.historyMap[key]!.total
+            }));
+            return res.json({
+                daily_expenses: dailyExpenses,
+                expenses_history: expensesHistory
+            });
+        }
 
-        return res.json({
-            daily_expenses: dailyExpenses,
-            expenses_history: expensesHistory
-        });
+        return res.json({ daily_expenses: dailyExpenses });
     } catch (err: any) {
         return res.status(500).json({ error: err.message });
     }

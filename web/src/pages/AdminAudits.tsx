@@ -875,6 +875,7 @@ export default function AdminAudits() {
     const [filteredDailyExpenses, setFilteredDailyExpenses] = useState<DailyExpense[] | null>(null);
     const [filteredExpensesHistory, setFilteredExpensesHistory] = useState<{ month: string; total: number }[] | null>(null);
     const [isLoadingHeatmap, setIsLoadingHeatmap] = useState(false);
+    const [heatmapError, setHeatmapError] = useState<string | null>(null);
     const [showAlerts, setShowAlerts] = useState<boolean>(() => {
         try {
             const s = localStorage.getItem("audits_show_alerts");
@@ -898,11 +899,15 @@ export default function AdminAudits() {
             activeHeatmapRequestId.current++;
             setFilteredDailyExpenses(null);
             setFilteredExpensesHistory(null);
+            setHeatmapError(null);
             setIsLoadingHeatmap(false);
             return;
         }
         const reqId = ++activeHeatmapRequestId.current;
         setIsLoadingHeatmap(true);
+        setHeatmapError(null);
+        setFilteredDailyExpenses(null);
+        setFilteredExpensesHistory(null);
         const params = new URLSearchParams({
             year: selectedYear,
             plates: selectedPlates.join(",")
@@ -918,7 +923,11 @@ export default function AdminAudits() {
                 setFilteredExpensesHistory(data.expenses_history || []);
             })
             .catch((err) => {
+                if (reqId !== activeHeatmapRequestId.current) return;
                 console.error(err);
+                setFilteredDailyExpenses(null);
+                setFilteredExpensesHistory(null);
+                setHeatmapError("No se pudo cargar el histórico para las placas seleccionadas.");
             })
             .finally(() => {
                 if (reqId === activeHeatmapRequestId.current) {
@@ -1200,12 +1209,19 @@ export default function AdminAudits() {
                                 : "Evolución mensual de egresos. Desplaza horizontalmente para comparar todos los meses o posa el cursor para ver el monto exacto."}
                         </p>
 
-                        <div className={`overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300 transition-opacity ${isLoadingHeatmap && selectedPlates.length > 0 ? "opacity-50" : ""}`}>
+                        <div className="overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-slate-200 hover:scrollbar-thumb-slate-300">
                             <div className="min-w-[650px] sm:min-w-[740px] h-72 flex items-end gap-2.5 sm:gap-3.5 pt-12 pb-4 border-b border-slate-100">
                                 {(() => {
+                                    if (selectedPlates.length > 0 && heatmapError) {
+                                        return <p className="text-rose-600 text-sm font-medium text-center w-full pb-10">{heatmapError}</p>;
+                                    }
+                                    if (selectedPlates.length > 0 && (isLoadingHeatmap || filteredExpensesHistory === null)) {
+                                        return <p className="text-slate-400 text-sm text-center w-full pb-10 animate-pulse">Cargando histórico de gastos...</p>;
+                                    }
+
                                     const history =
-                                        selectedPlates.length > 0 && filteredExpensesHistory !== null
-                                            ? filteredExpensesHistory
+                                        selectedPlates.length > 0
+                                            ? (filteredExpensesHistory || [])
                                             : (dashboard.expenses_history || []);
                                     if (history.length === 0) return <p className="text-slate-500 text-center w-full pb-10">No hay datos suficientes para graficar</p>;
                                     
