@@ -47,21 +47,97 @@ export async function advanceAppliesOn(
   return owner === driver;
 }
 
+/** Hoy en Bogotá (YYYY-MM-DD). */
+export function todayBogota(): string {
+  return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 /**
- * Anticipos activos de la placa que aplican al conductor de esa fecha.
- * `select` debe incluir las columnas que necesita el llamador; driver_id y person_name se agregan solos.
+ * Anticipos activos que aplican al pago de esa placa en esa fecha.
+ * El anticipo sigue al conductor (anticipos.md §3.1): incluye los de la placa cuyo dueño es el
+ * conductor del día (o no se puede determinar) y los de ese conductor guardados en otra placa.
+ * `select` debe incluir las columnas que necesita el llamador; id, driver_id, plate y person_name se agregan solos.
  */
 export async function activeAdvancesForDriver(plate: string, date: string, select: string): Promise<any[]> {
-  const { data } = await supabase
-    .from("operational_advances")
-    .select(`${select}, driver_id, person_name`)
-    .eq("plate", plate)
-    .eq("status", "active");
+  const cols = `${select}, id, driver_id, plate, person_name`;
+  const driver = await driverOnDate(plate, date);
+  const { data } = await supabase.from("operational_advances").select(cols).eq("plate", plate).eq("status", "active");
   const out: any[] = [];
-  for (const adv of data ?? []) {
-    if (await advanceAppliesOn(adv as any, plate, date)) out.push(adv);
+  for (const adv of (data ?? []) as any[]) {
+    if (driver == null) { out.push(adv); continue; }
+    const owner = await advanceOwnerId(adv);
+    if (owner == null || owner === driver) out.push(adv);
+  }
+  if (driver != null) {
+    const { data: other } = await supabase
+      .from("operational_advances")
+      .select(cols)
+      .eq("driver_id", driver)
+      .eq("status", "active")
+      .or(`plate.is.null,plate.neq.${plate}`);
+    out.push(...((other ?? []) as any[]));
   }
   return out;
+}
+
+/**
+ * Último anticipo (cualquier estado) del conductor que tenía la placa ese día; si no se sabe, el último de la placa.
+ * Se usa para revertir cuotas al deshacer un pago.
+ */
+export async function latestAdvanceForPayment(plate: string, date: string, select: string): Promise<any | null> {
+  const driver = await driverOnDate(plate, date);
+  if (driver != null) {
+    const { data } = await supabase
+      .from("operational_advances")
+      .select(select)
+      .eq("driver_id", driver)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (data && data[0]) return data[0];
+  }
+  const { data } = await supabase
+    .from("operational_advances")
+    .select(select)
+    .eq("plate", plate)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  return data?.[0] ?? null;
+}
+
+/**
+ * Traslada los anticipos activos del conductor a la placa que se le acaba de asignar.
+ * Los que no tienen driver_id pero cuyo person_name coincide con el conductor también se trasladan
+ * y quedan con driver_id. Devuelve los ids trasladados.
+ */
+export async function moveDriverAdvancesToPlate(driverId: number, plate: string): Promise<number[]> {
+  const now = new Date().toISOString();
+  const moved: number[] = [];
+  const { data: byId } = await supabase
+    .from("operational_advances")
+    .update({ plate, updated_at: now })
+    .eq("driver_id", driverId)
+    .eq("status", "active")
+    .neq("plate", plate)
+    .select("id");
+  moved.push(...(byId ?? []).map((a: any) => Number(a.id)));
+
+  const { data: drv } = await supabase.from("drivers").select("full_name").eq("id", driverId).maybeSingle();
+  const name = String(drv?.full_name || "").trim();
+  if (name) {
+    // Solo si el nombre identifica a un único conductor (misma regla que advanceOwnerId)
+    const { data: same } = await supabase.from("drivers").select("id").ilike("full_name", name).limit(2);
+    if (same && same.length === 1) {
+      const { data: byName } = await supabase
+        .from("operational_advances")
+        .update({ plate, driver_id: driverId, updated_at: now })
+        .is("driver_id", null)
+        .ilike("person_name", name)
+        .eq("status", "active")
+        .select("id");
+      moved.push(...(byName ?? []).map((a: any) => Number(a.id)));
+    }
+  }
+  return moved;
 }
 
 /** Primer anticipo activo de la placa que aplica al conductor de esa fecha (o null). */
