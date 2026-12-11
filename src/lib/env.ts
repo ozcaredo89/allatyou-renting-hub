@@ -45,6 +45,9 @@ export const ENV_VARS: EnvVar[] = [
   { name: "GEMINI_API_KEY", required: true, description: "Gemini (OCR de comprobantes y SOAT)" },
   { name: "OPENAI_API_KEY", required: true, description: "OpenAI (clasificación de comprobantes)" },
   { name: "DEEPSEEK_API_KEY", required: false, description: "DeepSeek (proveedor alterno de IA)" },
+  { name: "RECEIPT_OCR_PILOT_URL", required: false, description: "URL completa del servicio de transcripción OCR para pagos" },
+  { name: "RECEIPT_OCR_PILOT_MODEL", required: false, description: "Modelo del piloto OCR (default Unlimited-OCR-2)" },
+  { name: "RECEIPT_OCR_PILOT_TOKEN", required: false, description: "Token Bearer del servicio del piloto OCR" },
 
   // Integraciones
   { name: "PROTRACK_ACCOUNT", required: true, description: "Cuenta Protrack (GPS)" },

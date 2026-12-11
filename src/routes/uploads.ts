@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import multer from "multer";
 import { uploadToR2 } from "../lib/r2";
 import { parseReceipt, normalizeOcrDate, normalizeOcrTime } from "../lib/ocr";
+import { compareReceiptOcr } from "../lib/receiptOcrPilot";
 import { parseSoatDocument } from "../lib/soatParser";
 import { basicAuth } from "../middleware/basicAuth";
 import { supabase } from "../lib/supabase";
@@ -65,14 +66,22 @@ r.post("/", (req: Request, res: Response, next) => {
     let upload_id: number | null = null;
 
     if (folder === "proofs" && isImage) {
+      const started = performance.now();
+      let baselineMs = 0;
+      const baseline = parseReceipt(file.buffer, file.mimetype).catch(err => {
+        console.warn("⚠️ OCR error (no crítico):", err);
+        return null;
+      }).finally(() => { baselineMs = Math.round(performance.now() - started); });
+      let resolveUploadId!: (id: number | null) => void;
+      const uploadId = new Promise<number | null>((resolve) => { resolveUploadId = resolve; });
+      void compareReceiptOcr({
+        buffer: file.buffer, mimeType: file.mimetype, baseline, uploadId, baselineMs: () => baselineMs,
+      }).catch(() => console.warn("[receipt-ocr-pilot] Error guardando la comparación"));
       // Intentamos subir a R2 y parsear OCR
       try {
         const [urlResult, ocrResult] = await Promise.all([
           uploadToR2(file, folder),
-          parseReceipt(file.buffer, file.mimetype).catch(err => {
-            console.warn("⚠️ OCR error (no crítico):", err);
-            return null;
-          })
+          baseline
         ]);
         publicUrl = urlResult;
         ocrData = ocrResult;
@@ -109,6 +118,8 @@ r.post("/", (req: Request, res: Response, next) => {
       } catch (uploadErr: any) {
         console.error("❌ Error en uploadToR2 con OCR:", uploadErr);
         throw uploadErr;
+      } finally {
+        resolveUploadId(upload_id);
       }
     } else {
       // Solo subimos a R2
