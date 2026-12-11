@@ -471,20 +471,8 @@ export async function resolveDailyRentRate(plate: string, queryAmount = 0): Prom
     dailyRate = queryAmount;
   }
 
-  if (dailyRate === 0) {
-    const { data: lastPayment } = await supabase
-      .from("payments")
-      .select("amount")
-      .eq("plate", plate)
-      .order("payment_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (lastPayment?.amount) {
-      dailyRate = Number(lastPayment.amount);
-    }
-  }
+  // No se usa el monto del último pago: incluye cuota de anticipo y recargos, y hacía que la
+  // cuota del anticipo no se abonara (pagos.md §3, #133).
 
   if (dailyRate === 0) {
     const { data: pendingLc } = await supabase
@@ -575,20 +563,8 @@ r.get("/batch-preview", async (req: Request, res: Response) => {
     dailyRate = queryAmount;
   }
 
-  if (dailyRate === 0) {
-    const { data: lastPayment } = await supabase
-      .from("payments")
-      .select("amount")
-      .eq("plate", plate)
-      .order("payment_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (lastPayment?.amount) {
-      dailyRate = Number(lastPayment.amount);
-    }
-  }
+  // No se usa el monto del último pago: incluye cuota de anticipo y recargos, y hacía que la
+  // cuota del anticipo no se abonara (pagos.md §3, #133).
 
   if (dailyRate === 0) {
     const { data: pendingLc } = await supabase
