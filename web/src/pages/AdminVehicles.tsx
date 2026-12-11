@@ -769,6 +769,24 @@ export default function AdminVehicles() {
     e.preventDefault();
     if (!editing || isSubmitting) return;
 
+    // Un conductor solo tiene un carro: avisar antes de quitárselo al otro (flota-referencia.md §3)
+    if (!isCreating && editing.current_driver_id) {
+      const otherCars = items.filter(
+        (v) => v.current_driver_id === editing.current_driver_id && v.plate !== editing.plate
+      );
+      const original = items.find((v) => v.plate === editing.plate);
+      if (otherCars.length > 0 && original?.current_driver_id !== editing.current_driver_id) {
+        const name = drivers.find((d) => d.id === editing.current_driver_id)?.full_name || "Este conductor";
+        const plates = otherCars.map((v) => v.plate).join(", ");
+        const ok = window.confirm(
+          `${name} ya tiene asignado el carro ${plates}.\n\n` +
+          `Al guardar se le quitará y ${plates} quedará SIN CONDUCTOR ASIGNADO. ` +
+          `Su anticipo activo pasará a ${editing.plate}.\n\n¿Continuar?`
+        );
+        if (!ok) return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const auth = ensureBasicAuth();
@@ -793,6 +811,11 @@ export default function AdminVehicles() {
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || "Error guardando cambios");
+      }
+
+      const saved = await res.json().catch(() => null);
+      if (saved?.unassigned_from?.length) {
+        alert(`Listo. ${saved.unassigned_from.join(", ")} quedó SIN CONDUCTOR ASIGNADO.`);
       }
 
       await loadData();
