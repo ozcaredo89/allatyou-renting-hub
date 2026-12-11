@@ -185,7 +185,8 @@ La tabla `receipt_ocr_pilot_metrics` guarda el ID de la carga cuando existe, el 
     - Con una liquidación ya cerrada, el modal muestra la deuda aparte.
   - **UI:** `web/src/components/ResolveDaysModal.tsx`. Se abre desde Reportes y queda sobre el menú lateral; en celular ocupa toda la pantalla. Al tocar un día se seleccionan todos desde el más antiguo hasta ese día.
 - **Deshacer último pago:** `DELETE /payments/last/:plate` (revierte también el estado de la cuota de anticipo asociada).
-- **Tarifa diaria** (`resolveDailyRentRate`): `drivers_vw.default_amount` → cuota pendiente de leasing → último pago → contrato pendiente → $70.000 por defecto.
+- **Tarifa diaria** (`resolveDailyRentRate`): `drivers_vw.default_amount` → cuota pendiente de leasing → contrato pendiente → $70.000 por defecto.
+  - **Nunca se toma del último pago** (decisión 2026-12-11, #133): ese monto incluye la cuota de anticipo y los recargos. Con él como canon, el pago no "cubría" canon + cuota y la cuota del anticipo quedaba sin abonar (caso JKR249, anticipo #98).
 
 ## 7. Pendientes de desarrollo (brechas entre la regla y el código)
 
