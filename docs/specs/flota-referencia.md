@@ -53,3 +53,11 @@ En las operaciones diarias y comunicaciones del equipo, es común referirse a lo
    - No tienen notas débito de mantenimiento ni contratos de leasing activos.
    - Los gastos asociados impactan directamente el balance de utilidad mensual del vehículo (`utilidades.md`).
    - Las reasignaciones de gastos entre vehículos de renting propio son operaciones puramente de `expense_vehicles` y alertas.
+
+## 4. Un conductor, un carro (decisión 2026-12-11, #135)
+
+- Un conductor solo puede tener **un** carro asignado (`vehicles.current_driver_id`).
+- Al asignarlo a un carro en Flota (`PUT /vehicles/:plate`), si ya tenía otro, **se le quita automáticamente**: ese carro queda "SIN CONDUCTOR ASIGNADO" y su asignación en `vehicle_assignments` se cierra.
+- La pantalla avisa antes de guardar (con opción de cancelar) y confirma después qué placa quedó sin conductor. La API devuelve esas placas en `unassigned_from`.
+- El anticipo activo del conductor pasa al carro nuevo (`anticipos.md` §3.1).
+- Caso que lo originó: Sebastián quedó en HZU906 y EGW564 a la vez, y su anticipo #111 terminó en EGW564.

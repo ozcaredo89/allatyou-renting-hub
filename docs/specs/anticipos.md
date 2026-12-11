@@ -55,6 +55,7 @@ Un **anticipo operativo** es dinero que la empresa presta a un conductor (o cola
 
 - Al asignar un conductor a otro vehículo (`PUT /vehicles/:plate` con nuevo `current_driver_id`), sus anticipos activos pasan a la nueva placa (`operational_advances.plate`). También se trasladan los que no tienen `driver_id` pero cuyo `person_name` coincide con un único conductor; esos quedan con `driver_id` (`moveDriverAdvancesToPlate` en `src/lib/advanceOwnership.ts`).
 - La cuota se cobra en los pagos del conductor dueño **en cualquier placa**: el anticipo se busca por el conductor que tenía el carro el día pagado, no solo por la placa guardada. Así, los pagos atrasados de días en el carro anterior también cobran la cuota.
+- Como un conductor solo tiene un carro (`flota-referencia.md` §4), si se le asigna otro se le quita el anterior y el anticipo lo sigue. Si deja el carro y no recibe otro, el anticipo se queda en esa placa hasta su liquidación.
 - La sugerencia de cuota, el cobro de mora con anticipo, `/reports/plates/:plate/pending-days` y el cálculo de deuda de `/collections` usan el anticipo del conductor actual de la placa. Al deshacer el último pago se revierte la cuota en el último anticipo del conductor de ese día.
 
 ## 4. Anticipos originados en otros módulos

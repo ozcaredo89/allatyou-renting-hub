@@ -6,6 +6,30 @@ import { moveDriverAdvancesToPlate } from "../lib/advanceOwnership";
 const r = Router();
 
 /**
+ * Quita al conductor de cualquier otro carro que tenga asignado (queda "SIN CONDUCTOR ASIGNADO")
+ * y cierra esas asignaciones. Devuelve las placas que quedaron sin conductor.
+ */
+async function unassignDriverFromOtherVehicles(driverId: number, keepPlate: string): Promise<string[]> {
+  const now = new Date().toISOString();
+  const { data: others } = await supabase
+    .from("vehicles")
+    .update({ current_driver_id: null, owner_name: "SIN CONDUCTOR ASIGNADO", updated_at: now })
+    .eq("current_driver_id", driverId)
+    .neq("plate", keepPlate)
+    .select("plate");
+  const plates = (others ?? []).map((v: any) => String(v.plate));
+  if (plates.length > 0) {
+    await supabase
+      .from("vehicle_assignments")
+      .update({ end_date: now })
+      .in("plate", plates)
+      .eq("driver_id", driverId)
+      .is("end_date", null);
+  }
+  return plates;
+}
+
+/**
  * GET /vehicles
  * Lista la flota completa con datos técnicos, conductor asignado E INVERSIONES.
  */
@@ -328,6 +352,13 @@ r.put("/:plate", async (req: Request, res: Response) => {
 
     if (error) return res.status(500).json({ error: error.message });
 
+    // Un conductor solo tiene un carro (flota-referencia.md §3): si ya tenía otro, se le quita
+    // y ese carro queda sin conductor. Las placas se devuelven para avisar en la pantalla.
+    let unassignedFrom: string[] = [];
+    if (cleanUpdates.current_driver_id && currentVehicle?.current_driver_id !== cleanUpdates.current_driver_id) {
+      unassignedFrom = await unassignDriverFromOtherVehicles(Number(cleanUpdates.current_driver_id), String(plate));
+    }
+
     // --- NUEVA LÓGICA: Histórico de Asignaciones (vehicle_assignments) ---
     if (currentVehicle && currentVehicle.current_driver_id !== cleanUpdates.current_driver_id) {
       // 1. Cerrar asignación anterior si existía
@@ -387,7 +418,7 @@ r.put("/:plate", async (req: Request, res: Response) => {
     }
     // ---------------------------------------
 
-    return res.json(data);
+    return res.json({ ...data, unassigned_from: unassignedFrom });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message });
   }
