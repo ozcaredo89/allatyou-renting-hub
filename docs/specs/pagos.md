@@ -1,6 +1,6 @@
 # Spec — Pagos diarios de conductores
 
-**Estado:** Vigente · **Última revisión:** 2026-10-17
+**Estado:** Vigente · **Última revisión:** 2026-12-11
 **Código principal (mapa directo por flujo):**
 - **Formulario público (`/pay`)**: `web/src/pages/Pay.tsx` (estado del formulario y `onSubmit` alrededor de L870–L1380).
 - **Creación de pagos (`POST /payments`)**: `src/routes/payments.ts` (`handleBatchPayment` para lote multi-día, `r.post("/")` para pago individual; `GET /payments/batch-preview`, `POST /payments/pay-with-advance`).
@@ -41,12 +41,13 @@ Para vehículos **sin leasing**, cada pago se reparte en columnas de `payments`:
 | `credit_installment_amount` (cuota de anticipo) | Parte del pago diario que se abona a la cuota del anticipo activo. **Regla:** se toma del valor diario del anticipo activo (`operational_advance_schedule.installment_amount` de la cuota `installment_number`). |
 
 - `installment_number` = número de la cuota del anticipo que se paga con este pago.
-- **Detección y sugerencia automática:** Al consultar datos de la placa (`GET /drivers/:plate`), la API revisa si existe un anticipo operativo activo (`status = 'active'`). Si existe:
+- **Detección y sugerencia automática:** Al consultar datos de la placa (`GET /drivers/:plate`), la API revisa si el conductor actual de la placa tiene un anticipo operativo activo (`status = 'active'`), en esa o en otra placa (el anticipo sigue al conductor, `anticipos.md` §3 y §3.1). Si existe:
   - Marca `has_credit: true`.
   - Sugiere `default_installment` consultando la cuota pendiente más antigua en `operational_advance_schedule` (`status != 'paid'`, ordenada por `installment_no ASC limit 1`), con fallback a `current_installment + 1`.
   - Sugiere `default_amount = tarifa_base + daily_installment` (ej. $70.000 + $30.000 = $100.000).
   - Retorna `credit_daily_installment` para alimentar el auto-desglose del formulario en frontend.
-- **Cálculo automático de `credit_installment_amount`:** Cuando se envía `installment_number` y hay un anticipo activo:
+- **Cálculo automático de `credit_installment_amount`:** Cuando se envía `installment_number` y el conductor que tenía el carro ese día tiene un anticipo activo:
+  - La tarifa base es el canon del día (`resolveDailyRentRate`, ver "Tarifa diaria" más abajo); nunca el monto del último pago.
   - Si el monto cubre tarifa base + cuota (ej. monto ≥ $100.000): `credit_installment_amount` toma el valor de la cuota del cronograma (`operational_advance_schedule.installment_amount`), el resto ($70.000+) se distribuye en seguro ($5.000), mantenimiento ($6.000) y delivery (remanente completo), y la cuota queda `paid`.
   - Si el monto no alcanza para tarifa + cuota (monto < tarifa base + cuota esperada): la cuota queda `pending`, `credit_installment_amount = 0`, se registra el faltante (`installment_shortfall`) y la alerta `AMOUNT_LT_70000_INSTALLMENT_PENDING`.
 - **Canon de arrendamiento base del negocio:** En vehículos de renting tradicional, el canon diario estándar es de **$70.000 COP** (salvo tarifa específica configurada en `vehicles.default_amount`).
