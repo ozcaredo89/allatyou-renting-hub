@@ -1,6 +1,6 @@
 # Spec — Gastos y Fondo de Mantenimiento (Notas Débito)
 
-**Estado:** Vigente · **Última revisión:** 2026-11-07
+**Estado:** Vigente · **Última revisión:** 2026-12-11
 **Código principal:** `src/routes/expenses.ts`, `src/routes/leasing.ts` (debit-notes), `web/src/pages/Expenses.tsx`, `web/src/utils/debitNotePdf.ts`
 **Migraciones:** `2026100900_leasing_maintenance_debits.sql`
 
@@ -54,7 +54,7 @@ El usuario elige cómo se cubre:
 
 ### Garantías de consistencia
 
-- La validación "ya existe un anticipo activo para esta placa" se hace **antes** de guardar el gasto → si falla, no se escribe nada (evita gastos duplicados al reintentar).
+- La validación "ya existe un anticipo activo" (uno por conductor, o por placa si el contrato no tiene conductor; `anticipos.md` §1) se hace **antes** de guardar el gasto → si falla, no se escribe nada (evita gastos duplicados al reintentar).
 - Si falla la creación del anticipo, de su cronograma o de la nota débito (habiendo anticipo), se **revierte todo**: gasto, vehículos, adjuntos, log, alertas y anticipo.
 - Si falla solo la nota débito sin anticipo, el gasto queda guardado y la API responde **207** con `debit_note_error` para que la UI avise.
 
@@ -129,7 +129,7 @@ Para que el usuario pueda resolverlo directamente en la aplicación:
 **Origen:** la orden de DBC859 del 2026-11-06 (gastos 1130–1135, $310.000) entró sin `apply_to_leasing` y no generó nota débito. Se corrigió a mano llamando al RPC `create_leasing_maintenance_debit` (nota #7). La API no cambió: el descuento ya existía, pero el Taller no lo pedía.
 
 Para que un gasto del Taller descuente el fondo, el `POST /expenses` debe cumplir esto:
-- **Campos obligatorios:** `apply_to_leasing: true` y `leasing_excess_method: "cash"`. No usar `"advance"`: si la placa ya tiene un anticipo activo, o si la tasa o la cuota no son válidas, la API responde 400 y **no guarda el gasto**. Con fire-and-forget, ese gasto se perdería.
+- **Campos obligatorios:** `apply_to_leasing: true` y `leasing_excess_method: "cash"`. No usar `"advance"`: si el conductor de la placa ya tiene un anticipo activo, o si la tasa o la cuota no son válidas, la API responde 400 y **no guarda el gasto**. Con fire-and-forget, ese gasto se perdería.
 - **Una sola placa:** con varias placas, la API ignora `apply_to_leasing` y no genera nota.
 - **Un solo POST por orden:** todos los ítems van en `items[]` para que salga una sola nota por el total. Si se hace un POST por ítem, sale una nota por cada ítem.
 - **Contrato activo:** si la placa no tiene contrato de leasing, la API guarda el gasto sin nota y responde 201 sin avisar. El Taller puede consultar antes `GET /leasing/summary?plate=`.

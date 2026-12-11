@@ -1,6 +1,6 @@
 # Spec / Referencia — Flota Activa y Mapeo Rápido
 
-**Estado:** Vigente · **Última revisión:** 2026-11-05  
+**Estado:** Vigente · **Última revisión:** 2026-12-11  
 **Fuente en BD:** `vehicles`, `leasing_contracts`
 
 ---
