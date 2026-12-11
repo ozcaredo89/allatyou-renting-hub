@@ -1,5 +1,5 @@
 // src/routes/payments.ts
-import { activeAdvancesForDriver, activeAdvanceForDriver } from "../lib/advanceOwnership";
+import { activeAdvancesForDriver, activeAdvanceForDriver, latestAdvanceForPayment, todayBogota } from "../lib/advanceOwnership";
 import { Router, Request, Response } from "express";
 import { supabase } from "../lib/supabase";
 import { getActiveLeasingContract, applyLeasingPayment } from "../lib/leasingCascade";
@@ -157,34 +157,27 @@ function hasAnyOverride(body: any): boolean {
 }
 
 async function getActiveAdvanceByPlateOrError(plate: string, paymentDate: string, paymentIdForLog: number | null) {
-  const { data, error } = await supabase
-    .from("operational_advances")
-    .select("id, plate, start_date, status, daily_installment, current_installment, installments")
-    .eq("plate", plate)
-    .eq("status", "active");
-
-  if (error) {
+  // Solo cuentan los anticipos del conductor que tenía el carro ese día, en cualquier placa (anticipos.md)
+  let list: any[];
+  try {
+    list = await activeAdvancesForDriver(plate, paymentDate, "id, plate, start_date, status, daily_installment, current_installment, installments");
+  } catch (e: any) {
     await logInconsistency({
       payment_id: paymentIdForLog,
       plate,
       payment_date: paymentDate,
       issue_code: "ADVANCE_LOOKUP_ERROR",
-      message: error.message,
+      message: String(e?.message || e),
     });
-    return { kind: "error" as const, error: error.message };
+    return { kind: "error" as const, error: String(e?.message || e) };
   }
-
-  // Solo cuentan los anticipos del conductor que tenía el carro ese día (anticipos.md)
-  const owned = await activeAdvancesForDriver(plate, paymentDate, "id");
-  const ownedIds = new Set(owned.map((a: any) => a.id));
-  const list = (data ?? []).filter((a: any) => ownedIds.has(a.id));
   if (list.length > 1) {
     await logInconsistency({
       payment_id: paymentIdForLog,
       plate,
       payment_date: paymentDate,
       issue_code: "MULTIPLE_ACTIVE_ADVANCES",
-      message: "More than one active advance for plate.",
+      message: "More than one active advance for the driver of this plate.",
       metadata: { count: list.length, advance_ids: list.map((a: any) => a.id) },
     });
     return { kind: "multiple" as const };
@@ -699,16 +692,12 @@ r.get("/advance-payment-info", async (req: Request, res: Response) => {
   const { dailyRate, driverName } = await resolveDailyRentRate(plate);
 
   // 3. Buscar si tiene anticipo activo
-  const { data: activeAdvance, error: advErr } = await supabase
-    .from("operational_advances")
-    .select("id, person_name, person_type, driver_id, plate, amount, daily_installment, installments, current_installment, start_date, status, notes, created_at")
-    .eq("plate", plate)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (advErr) {
-    return res.status(500).json({ error: advErr.message });
-  }
+  // El anticipo sigue al conductor actual de la placa (anticipos.md)
+  const activeAdvance = await activeAdvanceForDriver(
+    plate,
+    todayBogota(),
+    "id, person_name, person_type, driver_id, plate, amount, daily_installment, installments, current_installment, start_date, status, notes, created_at"
+  );
 
   const daysOverdue = vLast?.days_since ?? 0;
   const isOverdue = vLast?.is_overdue ?? false;
@@ -774,13 +763,11 @@ export async function payDaysWithAdvance(input: {
   }
 
   // 1. Verificar anticipo activo
-  const { data: advance, error: advErr } = await supabase
-    .from("operational_advances")
-    .select("*")
-    .eq("id", advId)
-    .eq("plate", upperPlate)
-    .eq("status", "active")
-    .maybeSingle();
+  const owned = await activeAdvancesForDriver(upperPlate, todayBogota(), "id");
+  const ownedIds = new Set(owned.map((a: any) => Number(a.id)));
+  const { data: advance, error: advErr } = ownedIds.has(advId)
+    ? await supabase.from("operational_advances").select("*").eq("id", advId).eq("status", "active").maybeSingle()
+    : { data: null, error: null };
 
   if (advErr) {
     return { status: 500, body: { error: advErr.message } };
@@ -2340,13 +2327,7 @@ r.delete("/last/:plate", async (req: Request, res: Response) => {
 
     // Revertir cuotas de anticipo operativo (solo las que estaban paid por este lote)
     if (rows.some((r: any) => r.installment_number != null)) {
-      const { data: latestAdvance } = await supabase
-        .from("operational_advances")
-        .select("id, status, current_installment")
-        .eq("plate", plate)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
+      const latestAdvance = await latestAdvanceForPayment(plate, String(lastPayment.payment_date || ""), "id, status, current_installment");
 
       if (latestAdvance) {
         // Revertir cada cuota del lote que tenga installment_number
@@ -2468,15 +2449,9 @@ r.delete("/last/:plate", async (req: Request, res: Response) => {
   // Si tiene cuota asociada, hacer rollback del schedule
   if (installment_number != null) {
     // Buscar el préstamo más reciente de esta placa
-    const { data: latestAdvance, error: advErr } = await supabase
-      .from("operational_advances")
-      .select("id, status")
-      .eq("plate", plate)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
+    const latestAdvance = await latestAdvanceForPayment(plate, String(lastPayment.payment_date || ""), "id, status");
 
-    if (!advErr && latestAdvance) {
+    if (latestAdvance) {
       // Revertir el schedule a pending
       await supabase
         .from("operational_advance_schedule")

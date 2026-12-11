@@ -275,17 +275,16 @@ r.post("/", async (req: Request, res: Response) => {
               if (rateErr) return res.status(400).json({ error: rateErr });
             }
 
-            const { data: existingAdv } = await supabase
-              .from("operational_advances")
-              .select("id")
-              .eq("plate", targetPlate)
-              .eq("status", "active")
-              .limit(1);
+            // Un anticipo activo por conductor (anticipos.md §1); sin conductor, por placa
+            const summaryDriverId = summary.driver_id ?? null;
+            let advQ = supabase.from("operational_advances").select("id").eq("status", "active").limit(1);
+            advQ = summaryDriverId ? advQ.eq("driver_id", summaryDriverId) : advQ.is("driver_id", null).eq("plate", targetPlate);
+            const { data: existingAdv } = await advQ;
 
             const activeAdv = existingAdv?.[0];
             if (activeAdv) {
               return res.status(400).json({
-                error: `La placa ${targetPlate} ya tiene un anticipo operativo activo (#${activeAdv.id}). Solo se permite un anticipo activo por vehículo. Selecciona 'Pago en Efectivo' para cubrir el excedente de $${Math.round(excess).toLocaleString("es-CO")}.`
+                error: `${summaryDriverId ? "El conductor de la placa" : "La placa"} ${targetPlate} ya tiene un anticipo operativo activo (#${activeAdv.id}). Solo se permite un anticipo activo por conductor. Selecciona 'Pago en Efectivo' para cubrir el excedente de $${Math.round(excess).toLocaleString("es-CO")}.`
               });
             }
           }

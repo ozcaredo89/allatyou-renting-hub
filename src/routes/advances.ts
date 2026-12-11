@@ -62,19 +62,17 @@ r.post("/", async (req: Request, res: Response) => {
     // Validar existencia de placa/driver
     if (!(await plateExists(plate))) return res.status(400).json({ error: "plate not found or invalid" });
     
-    // Regla: solo 1 advance activo por placa
-    if (plate) {
-      const upperPlate = String(plate).toUpperCase();
-      const { data: existing, error: exErr } = await supabase
-        .from("operational_advances")
-        .select("id")
-        .eq("plate", upperPlate)
-        .eq("status", "active")
-        .limit(1);
+    // Regla: solo 1 anticipo activo por conductor (anticipos.md §1). Sin conductor: 1 por placa entre los que no tienen conductor.
+    if (driver_id || plate) {
+      let q = supabase.from("operational_advances").select("id").eq("status", "active").limit(1);
+      q = driver_id ? q.eq("driver_id", driver_id) : q.is("driver_id", null).eq("plate", String(plate).toUpperCase());
+      const { data: existing, error: exErr } = await q;
 
       if (exErr) return res.status(500).json({ error: exErr.message });
       if ((existing?.length ?? 0) > 0) {
-        return res.status(400).json({ error: "Ya existe un préstamo activo para esta placa." });
+        return res.status(400).json({
+          error: driver_id ? "Ya existe un préstamo activo para este conductor." : "Ya existe un préstamo activo para esta placa.",
+        });
       }
     }
 
@@ -102,8 +100,8 @@ r.post("/", async (req: Request, res: Response) => {
 
     if (advErr || !advIns) {
       const msg = String(advErr?.message || "");
-      if (msg.includes("duplicate key") || msg.includes("uidx_operational_advances_one_active_per_plate")) {
-        return res.status(400).json({ error: "Ya existe un préstamo activo para esta placa." });
+      if (msg.includes("duplicate key") || msg.includes("uidx_operational_advances_one_active_per_driver")) {
+        return res.status(400).json({ error: "Ya existe un préstamo activo para este conductor." });
       }
       return res.status(500).json({ error: advErr?.message || "insert failed" });
     }
@@ -502,4 +500,4 @@ r.patch("/:id/schedule/:rowId", async (req: Request, res: Response) => {
   }
 });
 
-export default r;
+export default r;

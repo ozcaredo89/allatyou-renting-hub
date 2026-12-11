@@ -1,3 +1,4 @@
+import { activeAdvancesForDriver, todayBogota } from "../lib/advanceOwnership";
 import { Router, Request, Response } from "express";
 import { supabase } from "../lib/supabase";
 
@@ -94,11 +95,8 @@ r.get("/pending", async (req: Request, res: Response) => {
 
         // Calcular monto real: tarifa base 70,000 + cuotas de préstamos
         let dailyDebt = 70000;
-        const { data: advances } = await supabase
-          .from("operational_advances")
-          .select("daily_installment")
-          .eq("plate", item.plate)
-          .eq("status", "active");
+        // Anticipos del conductor actual de la placa (el anticipo sigue al conductor)
+        const advances = await activeAdvancesForDriver(item.plate, todayBogota(), "daily_installment");
 
         if (advances && advances.length > 0) {
           for (const adv of advances) {

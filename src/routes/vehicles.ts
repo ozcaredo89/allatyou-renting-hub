@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { supabase } from "../lib/supabase";
 import { getOilStatusByPlate } from "../lib/oilChange";
+import { moveDriverAdvancesToPlate } from "../lib/advanceOwnership";
 
 const r = Router();
 
@@ -348,6 +349,9 @@ r.put("/:plate", async (req: Request, res: Response) => {
             driver_id: cleanUpdates.current_driver_id,
             start_date: new Date().toISOString()
           });
+
+        // El anticipo activo sigue al conductor a su nuevo carro (anticipos.md §3.1)
+        await moveDriverAdvancesToPlate(Number(cleanUpdates.current_driver_id), String(plate));
       }
     }
 

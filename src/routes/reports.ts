@@ -16,7 +16,7 @@ import { getActiveLeasingContract, applyLeasingPayment } from "../lib/leasingCas
 import { checkVehicleInShop, validateMaintenanceDay, MaintenanceValidation, TallerCheck } from "../lib/taller";
 import { checkAdvanceInstallment, payDaysWithAdvance, resolveDailyRentRate } from "./payments";
 import { listPendingDays, validateDatesToResolve, PendingDaysResult } from "../lib/pendingDays";
-import { activeAdvanceForDriver } from "../lib/advanceOwnership";
+import { activeAdvanceForDriver, todayBogota } from "../lib/advanceOwnership";
 import { lateFeePaidFromExcess, LATE_FEE_MAX } from "../lib/lateFee";
 
 const r = Router();
@@ -1705,15 +1705,11 @@ r.get("/plates/:plate/pending-days", async (req: Request, res: Response) => {
   if (!PLATE_RE.test(plate)) return res.status(400).json({ error: "Placa inválida (formato ABC123)" });
 
   try {
-    const [pending, rate, { data: advance }] = await Promise.all([
+    const [pending, rate, advance] = await Promise.all([
       listPendingDays(plate),
       resolveDailyRentRate(plate),
-      supabase
-        .from("operational_advances")
-        .select("id, person_name, driver_id, amount, daily_installment, status")
-        .eq("plate", plate)
-        .eq("status", "active")
-        .maybeSingle(),
+      // El anticipo sigue al conductor actual de la placa (anticipos.md)
+      activeAdvanceForDriver(plate, todayBogota(), "id, person_name, driver_id, amount, daily_installment, status"),
     ]);
     return res.json({
       ...pending,
